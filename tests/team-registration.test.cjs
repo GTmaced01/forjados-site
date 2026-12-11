@@ -2,10 +2,10 @@ const fs = require('node:fs'), path = require('node:path'), vm = require('node:v
 const assert = require('node:assert/strict'), { test } = require('node:test');
 function load(file) {
   const filename = path.resolve(__dirname, '..', file);
-  const module = { exports: {} };
+  const loadedModule = { exports: {} };
   const js = ts.transpileModule(fs.readFileSync(filename, 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText;
-  vm.runInNewContext(js, { module, exports: module.exports, require: name => load(path.relative(path.resolve(__dirname, '..'), path.resolve(path.dirname(filename), name + '.ts'))) });
-  return module.exports;
+  vm.runInNewContext(js, { module: loadedModule, exports: loadedModule.exports, require: name => load(path.relative(path.resolve(__dirname, '..'), path.resolve(path.dirname(filename), name + '.ts'))) });
+  return loadedModule.exports;
 }
 const { teamInterestsText, teamHealthText, matchesTeamFilters, matchesTeamSearch } = load('app/lib/team-registration.ts');
 const a = { categoria: 'equipe', equipe_areas_interesse: ['cozinha', 'saude', 'outros'], equipe_area_outros: 'Apoio musical', equipe_experiencia_saude: true, equipe_experiencia_saude_detalhes: 'Técnica em enfermagem, plantonista' };
