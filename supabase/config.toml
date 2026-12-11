@@ -1,0 +1,15 @@
+project_id = "forjados-site"
+
+# Public endpoints authenticate inside the handler (file tokens or webhook signature).
+# Keep the deployed configuration when publishing a function with the CLI.
+[functions.submit-registration]
+verify_jwt = false
+
+[functions.registration-file]
+verify_jwt = false
+
+[functions.site-payment]
+verify_jwt = false
+
+[functions.mercado-pago-webhook]
+verify_jwt = false

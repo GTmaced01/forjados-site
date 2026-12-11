@@ -1,27 +1,27 @@
 # FORJADOS Site
 
-Site institucional e plataforma de inscrições do **FORJADOS**, retiro cristão organizado pela Igreja Evangélica Sal da Terra (IEST).
+Site institucional e plataforma de inscri��es do **FORJADOS**, retiro crist�o organizado pela Igreja Evang�lica Sal da Terra (IEST).
 
-O projeto combina uma experiência visual imersiva com um fluxo de inscrição, envio de documentos e gestão administrativa.
+O projeto combina uma experi�ncia visual imersiva com um fluxo de inscri��o, envio de documentos e gest�o administrativa.
 
-## Visão geral
+## Vis�o geral
 
-A aplicação foi desenvolvida para centralizar a apresentação do evento e reduzir processos manuais de inscrição. A página inicial utiliza animações orientadas por rolagem para contar a proposta do retiro, enquanto o fluxo seguro coleta os dados necessários e encaminha os documentos para a infraestrutura do Supabase.
+A aplica��o foi desenvolvida para centralizar a apresenta��o do evento e reduzir processos manuais de inscri��o. A p�gina inicial utiliza anima��es orientadas por rolagem para contar a proposta do retiro, enquanto o fluxo seguro coleta os dados necess�rios e encaminha os documentos para a infraestrutura do Supabase.
 
 ## Principais funcionalidades
 
-- landing page responsiva com narrativa visual e animações;
-- informações do evento, perguntas frequentes e chamada para inscrição;
-- formulário com validação de CPF, data de nascimento e campos obrigatórios;
-- tratamento específico para participantes menores de idade;
-- envio de foto e autorização do responsável, sem exigir pagamento na inscrição;
-- aceite de termo de participação, política de privacidade e uso de imagem;
-- fluxo de inscrição intermediado por Supabase Edge Function;
+- landing page responsiva com narrativa visual e anima��es;
+- informa��es do evento, perguntas frequentes e chamada para inscri��o;
+- formul�rio com valida��o de CPF, data de nascimento e campos obrigat�rios;
+- tratamento espec�fico para participantes menores de idade;
+- envio de foto e autoriza��o do respons�vel, sem exigir pagamento na inscri��o;
+- aceite de termo de participa��o, pol�tica de privacidade e uso de imagem;
+- fluxo de inscri��o intermediado por Supabase Edge Function;
 - painel administrativo autenticado;
 - busca, filtros e acompanhamento do status de pagamento;
-- observações administrativas e exportação de dados;
-- páginas de termos e política de privacidade;
-- suporte a redução de movimento e navegação responsiva.
+- observa��es administrativas e exporta��o de dados;
+- p�ginas de termos e pol�tica de privacidade;
+- suporte a redu��o de movimento e navega��o responsiva.
 
 ## Tecnologias
 
@@ -39,29 +39,29 @@ A aplicação foi desenvolvida para centralizar a apresentação do evento e red
 - **Vercel**
 - **GitHub Actions**
 
-## Segurança e privacidade
+## Seguran�a e privacidade
 
-O projeto contém medidas voltadas à proteção dos dados de inscrição:
+O projeto cont�m medidas voltadas � prote��o dos dados de inscri��o:
 
-- controle administrativo baseado em autenticação e autorização;
-- políticas de acesso no banco de dados;
-- documentos armazenados com regras de acesso específicas;
-- validação de tipo e tamanho dos arquivos;
-- honeypot e controles contra submissões automatizadas;
-- separação entre chave pública do frontend e credenciais privadas;
-- fluxo de recuperação de senha administrativa.
+- controle administrativo baseado em autentica��o e autoriza��o;
+- pol�ticas de acesso no banco de dados;
+- documentos armazenados com regras de acesso espec�ficas;
+- valida��o de tipo e tamanho dos arquivos;
+- honeypot e controles contra submiss�es automatizadas;
+- separa��o entre chave p�blica do frontend e credenciais privadas;
+- fluxo de recupera��o de senha administrativa.
 
-Variáveis prefixadas com \`NEXT_PUBLIC_\` ficam disponíveis no navegador. Por isso, apenas valores públicos devem ser utilizados nelas. Chaves secretas e credenciais com privilégios elevados nunca devem ser versionadas.
+Vari�veis prefixadas com \`NEXT_PUBLIC_\` ficam dispon�veis no navegador. Por isso, apenas valores p�blicos devem ser utilizados nelas. Chaves secretas e credenciais com privil�gios elevados nunca devem ser versionadas.
 
-## Execução local
+## Execu��o local
 
-### Pré-requisitos
+### Pr�-requisitos
 
 - Node.js 22 ou superior;
 - npm;
 - projeto Supabase configurado.
 
-### Instalação
+### Instala��o
 
 ```bash
 git clone https://github.com/GTmaced01/forjados-site.git
@@ -73,7 +73,7 @@ npm run dev
 
 Abra \`http://localhost:3000\` no navegador.
 
-### Variáveis de ambiente
+### Vari�veis de ambiente
 
 ```env
 NEXT_PUBLIC_SUPABASE_URL=https://SEU-PROJETO.supabase.co
@@ -81,9 +81,9 @@ NEXT_PUBLIC_SUPABASE_ANON_KEY=SUA_CHAVE_PUBLICA
 NEXT_PUBLIC_SITE_URL=http://localhost:3000
 ```
 
-A Edge Function de inscrição e as migrations do diretório \`supabase/\` precisam estar configuradas no projeto utilizado.
+A Edge Function de inscri��o e as migrations do diret�rio \`supabase/\` precisam estar configuradas no projeto utilizado.
 
-## Validação
+## Valida��o
 
 ```bash
 npm run lint
@@ -95,25 +95,29 @@ npm run build
 ```text
 app/
   admin/                 painel administrativo
-  inscricao/             rota pública de inscrição
+  inscricao/             rota p�blica de inscri��o
   inscricao-segura/      fluxo protegido de envio
   politica-de-privacidade/
   termo-de-ciencia/
-  lib/                   integração do frontend
-public/                  imagens e arquivos públicos
-supabase/                migrations e configuração do banco
+  lib/                   integra��o do frontend
+public/                  imagens e arquivos p�blicos
+supabase/                migrations e configura��o do banco
 ```
 
 ## Status
 
-Projeto em desenvolvimento ativo. A situação mais recente de build e integração pode ser consultada na aba **Actions** do GitHub.
+Os caminhos p�blicos, administrativos e t�cnicos est�o documentados em [Acessos](docs/ACESSOS.md). O c�digo das fun��es e o hist�rico aplicado no Supabase est�o em [Backend](supabase/README.md).
+
+Depois do build, execute `npm start -- --port 3100` e, em outro terminal, `npm run test:smoke`. Para verificar a publica��o, defina `SITE_URL=https://forjados-site-theta.vercel.app`. Essa verifica��o � somente leitura e n�o cria inscri��es nem envia notifica��es.
+
+Projeto em desenvolvimento ativo. A situa��o mais recente de build e integra��o pode ser consultada na aba **Actions** do GitHub.
 
 ## Autor
 
 Desenvolvido por [Gustavo Medeiros](https://github.com/GTmaced01).
 
-## Uso do código
+## Uso do c�digo
 
-Este projeto **não é open source**. O código é disponibilizado publicamente para demonstração e avaliação técnica de portfólio, sem concessão de licença para uso, modificação, redistribuição ou exploração comercial.
+Este projeto **n�o � open source**. O c�digo � disponibilizado publicamente para demonstra��o e avalia��o t�cnica de portf�lio, sem concess�o de licen�a para uso, modifica��o, redistribui��o ou explora��o comercial.
 
-Contribuições externas não são aceitas no momento. Todos os direitos reservados ao autor.
+Contribui��es externas n�o s�o aceitas no momento. Todos os direitos reservados ao autor.
