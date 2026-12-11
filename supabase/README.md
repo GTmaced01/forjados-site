@@ -14,7 +14,7 @@ O banco e os buckets originais foram criados antes desse histórico; a criação
 
 config.toml conserva verify_jwt=false das funções hospedadas. Cada endpoint público valida seu próprio mecanismo de acesso: validação e limite de tentativas para inscrição, token opaco para documentos, assinatura para notificações do Mercado Pago. site-payment é um endpoint desativado que responde 410.
 
-O código foi recuperado sem mudar o comportamento das funções em produção. A configuração de credenciais deve continuar nos segredos do Supabase, nunca em arquivos versionados.
+As funções foram recuperadas do ambiente hospedado na versão 0.3.1. A partir da versão 0.3.2, submit-registration volta a validar e salvar a categoria equipe ou participante; clientes antigos sem categoria continuam como participante. Nenhum checkout é ativado por esse fluxo. A configuração de credenciais deve continuar nos segredos do Supabase, nunca em arquivos versionados.
 
 Variáveis necessárias:
 - submit-registration e registration-file: SUPABASE_URL e SUPABASE_SERVICE_ROLE_KEY, fornecidas pelo ambiente do Supabase.

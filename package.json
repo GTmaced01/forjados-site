@@ -1,13 +1,14 @@
 {
   "name": "nextjs",
-  "version": "0.3.1",
+  "version": "0.3.2",
   "private": true,
   "scripts": {
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
     "lint": "eslint .",
-    "test:smoke": "node scripts/check-site.mjs"
+    "test:smoke": "node scripts/check-site.mjs",
+    "test": "node --test tests/registration.test.cjs"
   },
   "dependencies": {
     "@supabase/supabase-js": "2.110.2",
