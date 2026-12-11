@@ -3,8 +3,11 @@ const vm = require('node:vm');
 const assert = require('node:assert/strict');
 const { test } = require('node:test');
 const ts = require('typescript');
-const source = fs.readFileSync(require('node:path').resolve(__dirname, '../supabase/functions/submit-registration/index.ts'), 'utf8').replace(/^import .*;\r?\n/, '');
+const source = fs.readFileSync(require('node:path').resolve(__dirname, '../supabase/functions/submit-registration/index.ts'), 'utf8').replace(/^import .*;\r?\n/gm, '');
 const javascript = ts.transpileModule(source, { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS } }).outputText;
+const churchSource = fs.readFileSync(require('node:path').resolve(__dirname, '../supabase/functions/_shared/church.ts'), 'utf8');
+const church = {};
+vm.runInNewContext(ts.transpileModule(churchSource, { compilerOptions: { module: ts.ModuleKind.CommonJS } }).outputText, { exports: church });
 
 function harness({ tokenFailure = false, duplicate = '' } = {}) {
   const writes = [];
@@ -32,6 +35,7 @@ function harness({ tokenFailure = false, duplicate = '' } = {}) {
   };
   vm.runInNewContext(javascript, {
     createClient: () => client,
+    requiresPastoralAuthorization: church.requiresPastoralAuthorization,
     Deno: { env: { get: (name) => name === 'SUPABASE_URL' ? 'https://example.supabase.co' : 'mock-secret' }, serve: (fn) => { handler = fn; } },
     crypto: globalThis.crypto, File, Request, Response, FormData, TextEncoder, URL, Uint8Array,
     console: { error() {} },
@@ -148,3 +152,70 @@ for (const duplicate of ['cpf', 'email']) {
     assert.ok(!h.writes.some(x => x.table === 'inscritos' || x.operation === 'upload'));
   });
 }
+
+for (const nome of ['IEST', 'iest', 'I.E.S.T.', 'I E S T', 'IEST - Sede', 'Sal da Terra', ' SAL DA TERRA ', 'Igreja Evangélica Sal da Terra', 'igreja evangelica sal da terra', 'Igreja Sal da Terra', 'Ig. Ev. Sal da Terra', 'sal-da-terra', 'saldaterra']) {
+  test('igreja responsável dispensa autorização: ' + nome, async () => {
+    const h = harness(); const data = form();
+    data.set('congrega', 'sim'); data.set('igreja', nome);
+    // Exemption also ignores an obsolete or invalid file sent by a cached client.
+    data.set('autorizacao_pastoral', new File(['inválido'], 'obsoleto.pdf'));
+    const response = await h.submit(data);
+    assert.equal(response.status, 201, await response.clone().text());
+    const row = h.writes.find(x => x.table === 'inscritos').row;
+    assert.equal(row.igreja, nome.trim());
+    assert.equal(row.autorizacao_pastoral_url, null);
+    assert.ok(!h.writes.some(x => x.operation === 'upload' && x.bucket === 'autorizacoes'));
+  });
+}
+for (const nome of ['Outra Igreja', 'Terra Santa', 'Sal e Luz', 'Igreja Batista Sal da Terra', 'Não sou da IEST', 'Outra comunidade - antiga Sal da Terra']) {
+  test('outra igreja exige autorização mesmo sem versão nova: ' + nome, async () => {
+    const h = harness(); const data = form();
+    data.set('congrega', 'sim'); data.set('igreja', nome);
+    const response = await h.submit(data);
+    assert.equal(response.status, 400);
+    assert.ok((await response.json()).field_errors.autorizacao_pastoral);
+    assert.ok(!h.writes.some(x => x.table === 'inscritos' || x.operation === 'upload'));
+  });
+}
+for (const categoria of ['equipe', 'participante']) {
+  test(categoria + ': menor de outra igreja protege as duas autorizações separadamente', async () => {
+    const h = harness(); const data = form({ categoria, minor: true, authorization: true });
+    data.set('congrega', 'sim'); data.set('igreja', 'Outra Igreja');
+    data.set('autorizacao_pastoral', new File(['%PDF-1.7 autorização pastoral'], 'pastoral.pdf', { type: 'application/pdf' }));
+    const response = await h.submit(data);
+    assert.equal(response.status, 201, await response.clone().text());
+    const row = h.writes.find(x => x.table === 'inscritos').row;
+    assert.ok(row.autorizacao_pastoral_url.includes('/registration-file?token='));
+    assert.notEqual(row.autorizacao_menor_url, row.autorizacao_pastoral_url);
+    const files = h.writes.filter(x => x.operation === 'upload' && x.bucket === 'autorizacoes');
+    assert.equal(files.length, 2);
+    assert.notEqual(files[0].path, files[1].path);
+    const tokens = h.writes.find(x => x.table === 'registration_file_tokens' && x.operation === 'insert').row;
+    assert.ok(tokens.some(x => x.file_kind === 'pastoral' && x.bucket_id === 'autorizacoes'));
+    assert.ok(tokens.some(x => x.file_kind === 'autorizacao'));
+  });
+}
+for (const [label, file] of [
+  ['assinatura de arquivo inválida', new File(['inválido'], 'pastoral.pdf', { type: 'application/pdf' })],
+  ['arquivo maior que 5 MB', new File([new Uint8Array(5 * 1024 * 1024 + 1)], 'pastoral.pdf', { type: 'application/pdf' })],
+]) {
+  test('autorização pastoral recusa ' + label, async () => {
+    const h = harness(); const data = form();
+    data.set('congrega', 'sim'); data.set('igreja', 'Outra Igreja'); data.set('autorizacao_pastoral', file);
+    const response = await h.submit(data);
+    assert.equal(response.status, 400);
+    assert.ok((await response.json()).field_errors.autorizacao_pastoral);
+    assert.ok(!h.writes.some(x => x.table === 'inscritos' || x.operation === 'upload'));
+  });
+}
+test('falha ao proteger autorização pastoral remove todos os anexos e inscrição parcial', async () => {
+  const h = harness({ tokenFailure: true }); const data = form({ minor: true, authorization: true });
+  data.set('congrega', 'sim'); data.set('igreja', 'Outra Igreja');
+  data.set('autorizacao_pastoral', new File(['%PDF-1.7'], 'pastoral.pdf', { type: 'application/pdf' }));
+  assert.equal((await h.submit(data)).status, 500);
+  const uploaded = h.writes.filter(x => x.operation === 'upload');
+  const removed = h.writes.filter(x => x.operation === 'remove');
+  assert.equal(uploaded.length, 3);
+  for (const upload of uploaded) assert.ok(removed.some(x => x.bucket === upload.bucket && x.paths.includes(upload.path)));
+  assert.ok(h.writes.some(x => x.operation === 'delete' && x.table === 'inscritos'));
+});

@@ -1,3 +1,5 @@
+import { requiresPastoralAuthorization } from "../../supabase/functions/_shared/church";
+
 export type FieldErrors = Record<string, string>;
 export const SEX_OPTIONS = [
   { value: "homem", label: "Homem" },
@@ -52,6 +54,7 @@ export function validateRegistration(data: FormData): FieldErrors {
   if (!["sim", "nao"].includes(text("congrega"))) errors.congrega = "Selecione se congrega em alguma igreja.";
   if (text("congrega") === "sim" && !text("igreja")) errors.igreja = "Informe o nome da igreja.";
   if (text("igreja").length > 160) errors.igreja = "Use no máximo 160 caracteres.";
+  if (requiresPastoralAuthorization(text("congrega"), text("igreja"))) file("autorizacao_pastoral", "a autorização pastoral assinada", true);
   if (!SEX_OPTIONS.some(option => option.value === text("sexo"))) errors.sexo = "Selecione uma das opções de sexo.";
   if (text("sexo") === "mulher") {
     if (!["sim", "nao"].includes(text("gestante"))) errors.gestante = "Informe se está grávida.";
@@ -73,7 +76,8 @@ export function validateRegistration(data: FormData): FieldErrors {
 }
 export function prepareRegistration(data: FormData, categoria: "participante" | "equipe") {
   data.set("categoria", categoria);
-  data.set("form_version", "2");
+  data.set("form_version", "3");
+  if (!requiresPastoralAuthorization(String(data.get("congrega") || ""), String(data.get("igreja") || ""))) data.delete("autorizacao_pastoral");
   if (data.get("sexo") !== "mulher") data.delete("gestante");
   return data;
 }

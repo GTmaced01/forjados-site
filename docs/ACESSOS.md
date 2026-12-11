@@ -13,6 +13,7 @@ Endereço público principal: https://forjados-site-theta.vercel.app
 | /termo-de-ciencia | Termo de participação | Público |
 | /politica-de-privacidade | Política de privacidade | Público |
 | /modelo-autorizacao-menor.pdf | Modelo de autorização do responsável | PDF público |
+| /modelo-autorizacao-pastoral.pdf | Modelo de autorização e ciência pastoral | PDF público |
 
 A página inicial também possui as âncoras /#inicio, /#sobre e /#informacoes.
 

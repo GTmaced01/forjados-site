@@ -58,7 +58,12 @@ function fillValid(view) {
   // jsdom does not serialize files set by fireEvent, unlike browser FileList.
   const OriginalFormData = dom.window.FormData;
   globalThis.FormData = class extends OriginalFormData {
-    constructor(form) { super(form); if (form && field(view, 'foto').files.length) this.set('foto', photo); }
+    constructor(form) {
+      super(form);
+      if (form) for (const control of form.querySelectorAll('input[type="file"]')) {
+        if (control.files.length) this.set(control.name, control.files[0]);
+      }
+    }
   };
   fireEvent.click(field(view, 'aceitou_termo'));
   fireEvent.click(field(view, 'aceitou_politica'));
@@ -93,6 +98,8 @@ test('Sexo controla gravidez e apaga resposta anterior ao alternar escolhas', ()
   assert.ok(field(view, 'gestante').required);
   change(view, 'gestante', 'sim');
   assert.match(view.getByText(/Conforme o Termo de Ciência/).textContent, /grávidas/);
+  assert.ok(view.getByRole('alert').className.includes('bg-[#B71C1C]/10'));
+  assert.ok(view.getByText(/Conforme o Termo de Ciência/).className.includes('font-bold'));
   change(view, 'sexo', 'homem');
   assert.equal(field(view, 'gestante'), null);
   change(view, 'sexo', 'mulher');
@@ -131,7 +138,7 @@ test('dados válidos da equipe enviam sexo sem gravidez oculta e mostram duplici
   assert.equal(submitted.get('sexo'), 'homem');
   assert.equal(submitted.get('gestante'), null);
   assert.equal(submitted.get('categoria'), 'equipe');
-  assert.equal(submitted.get('form_version'), '2');
+  assert.equal(submitted.get('form_version'), '3');
   assert.equal(document.activeElement.id, field(view, 'cpf').id);
   assert.ok(document.getElementById(field(view, 'cpf').id + '-error').textContent.includes('CPF'));
 });
@@ -143,4 +150,63 @@ test('validação distingue CPF inválido, nascimento impossível e gravidez obr
   data.set('sexo', 'homem'); data.set('gestante', 'sim');
   assert.equal(prepareRegistration(data, 'participante').get('gestante'), null);
   assert.equal(calcularIdade('2026-02-30'), -1);
+});
+
+for (const categoria of ['participante', 'equipe']) {
+  test(categoria + ': caixa pastoral exige documento e dispensa IEST com erro limpo', () => {
+    globalThis.FormData = dom.window.FormData;
+    const view = render(React.createElement(RegistrationForm, { categoria }));
+    assert.equal(field(view, 'autorizacao_pastoral'), null);
+    change(view, 'congrega', 'sim');
+    assert.ok(view.getByRole('heading', { name: 'Autorização pastoral' }));
+    assert.ok(view.getByRole('link', { name: 'Baixar modelo de autorização pastoral' }).href.endsWith('/modelo-autorizacao-pastoral.pdf'));
+    change(view, 'igreja', 'Outra Igreja');
+    assert.ok(field(view, 'autorizacao_pastoral').required);
+    fireEvent.submit(view.container.querySelector('form'));
+    assert.equal(field(view, 'autorizacao_pastoral').getAttribute('aria-invalid'), 'true');
+    assert.ok(document.getElementById(field(view, 'autorizacao_pastoral').id + '-error'));
+    for (const nome of ['I.E.S.T.', 'sal da terra', 'Igreja Evangélica Sal da Terra']) {
+      change(view, 'igreja', nome);
+      assert.equal(field(view, 'autorizacao_pastoral'), null);
+      assert.ok(view.getByText(/Igreja responsável pelo retiro identificada/));
+    }
+    change(view, 'igreja', 'Outra Igreja');
+    assert.ok(field(view, 'autorizacao_pastoral').required);
+    assert.equal(field(view, 'autorizacao_pastoral').files.length, 0);
+    change(view, 'congrega', 'nao');
+    assert.equal(field(view, 'autorizacao_pastoral'), null);
+  });
+}
+test('autorização pastoral válida é enviada e formulário é reiniciado após sucesso', async () => {
+  const view = render(React.createElement(RegistrationForm));
+  fillValid(view);
+  change(view, 'congrega', 'sim');
+  change(view, 'igreja', 'Outra Igreja');
+  const document = new File(['%PDF-1.7'], 'pastoral.pdf', { type: 'application/pdf' });
+  fireEvent.change(field(view, 'autorizacao_pastoral'), { target: { files: [document] } });
+  let submitted;
+  globalThis.fetch = async (_url, init) => {
+    submitted = init.body;
+    return { ok: true, json: async () => ({ ok: true }) };
+  };
+  await act(async () => { fireEvent.submit(view.container.querySelector('form')); });
+  assert.equal(submitted.get('autorizacao_pastoral').name, 'pastoral.pdf');
+  assert.equal(submitted.get('igreja'), 'Outra Igreja');
+  assert.equal(field(view, 'autorizacao_pastoral'), null);
+  assert.equal(field(view, 'congrega').value, '');
+  assert.ok(view.getByRole('status').textContent.includes('Inscrição enviada com sucesso'));
+});
+test('validação pastoral recusa arquivo inválido, respeita limite e elimina anexo dispensado', () => {
+  const data = new dom.window.FormData();
+  data.set('congrega', 'sim'); data.set('igreja', 'Outra Igreja');
+  assert.ok(validateRegistration(data).autorizacao_pastoral);
+  data.set('autorizacao_pastoral', new File(['exe'], 'programa.exe', { type: 'application/octet-stream' }));
+  assert.match(validateRegistration(data).autorizacao_pastoral, /PDF/);
+  data.set('autorizacao_pastoral', new File([new Uint8Array(5 * 1024 * 1024 + 1)], 'grande.pdf', { type: 'application/pdf' }));
+  assert.match(validateRegistration(data).autorizacao_pastoral, /5 MB/);
+  data.set('igreja', 'iest');
+  assert.equal(validateRegistration(data).autorizacao_pastoral, undefined);
+  assert.equal(prepareRegistration(data, 'equipe').get('autorizacao_pastoral'), null);
+  data.set('congrega', 'nao'); data.set('igreja', 'Outra Igreja');
+  assert.equal(validateRegistration(data).autorizacao_pastoral, undefined);
 });
