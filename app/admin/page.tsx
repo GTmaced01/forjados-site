@@ -2,6 +2,26 @@
 
 import { useEffect, useState } from "react";
 import { supabase } from "../lib/supabase";
+import DeleteRegistrationDialog from "./_components/DeleteRegistrationDialog";
+import type { BackupManifest } from "../lib/backup";
+
+async function adminRequest(query: string, init: RequestInit = {}) {
+  const { data, error } = await supabase.auth.getSession();
+  if (error || !data.session) throw new Error("Entre novamente no painel para continuar.");
+  const requestHeaders = new Headers(init.headers);
+  requestHeaders.set("Authorization", `Bearer ${data.session.access_token}`);
+  const response = await fetch(`${process.env.NEXT_PUBLIC_SUPABASE_URL}/functions/v1/admin-registrations${query}`, {
+    ...init,
+    cache: "no-store",
+    signal: AbortSignal.timeout(60000),
+    headers: requestHeaders,
+  });
+  if (!response.ok) {
+    const result = await response.json().catch(() => null);
+    throw new Error(result?.error || "Não foi possível concluir a operação.");
+  }
+  return response;
+}
 
 type Inscrito = {
   id: string;
@@ -143,6 +163,83 @@ export default function AdminPage() {
   const [selecionado, setSelecionado] = useState<Inscrito | null>(null);
   const [menuExportarAberto, setMenuExportarAberto] = useState(false);
   const [confirmarLogout, setConfirmarLogout] = useState(false);
+  const [backupEmAndamento, setBackupEmAndamento] = useState(false);
+  const [progressoBackup, setProgressoBackup] = useState("");
+  const [mensagemAdmin, setMensagemAdmin] = useState("");
+  const [exclusao, setExclusao] = useState<Inscrito | null>(null);
+  const [excluindo, setExcluindo] = useState(false);
+  const [limpezasPendentes, setLimpezasPendentes] = useState<string[]>([]);
+  const [limpandoAnexos, setLimpandoAnexos] = useState(false);
+
+  useEffect(() => {
+    if (!logado) return;
+    let active = true;
+    adminRequest("?action=pending").then(response => response.json()).then(result => {
+      if (active) setLimpezasPendentes(result.jobs.map((job: { registration_id: string }) => job.registration_id));
+    }).catch(() => { if (active) setMensagemAdmin("Não foi possível conferir as limpezas pendentes. Atualize o painel para tentar novamente."); });
+    return () => { active = false; };
+  }, [logado]);
+
+  async function backupGeral() {
+    setBackupEmAndamento(true);
+    setMensagemAdmin("");
+    setProgressoBackup("Consultando todas as inscrições...");
+    try {
+      const manifest = await (await adminRequest("?action=backup")).json() as BackupManifest;
+      const { buildBackup } = await import("../lib/backup");
+      const archive = await buildBackup(manifest, async file => {
+        const params = new URLSearchParams({ action: "file", id: file.registration_id, kind: file.kind, expected_token: file.expected_token });
+        return new Uint8Array(await (await adminRequest(`?${params}`)).arrayBuffer());
+      }, setProgressoBackup);
+      const url = URL.createObjectURL(archive);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = `forjados-backup-geral-${manifest.exported_at.replace(/[:.]/g, "-")}.zip`;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 60000);
+      setMensagemAdmin(`Backup geral de ${manifest.registrations.length} inscrições e ${manifest.files.length} anexos preparado para download.`);
+    } catch (error) {
+      setMensagemAdmin(error instanceof Error ? error.message : "O backup não foi concluído.");
+    } finally {
+      setBackupEmAndamento(false);
+      setProgressoBackup("");
+    }
+  }
+
+  async function excluirInscricao() {
+    if (!exclusao) return;
+    setExcluindo(true);
+    setMensagemAdmin("");
+    try {
+      const id = exclusao.id;
+      const result = await (await adminRequest("", { method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "delete", id, confirmation: "EXCLUIR" }) })).json();
+      setInscritos(lista => lista.filter(item => item.id !== id));
+      if (selecionado?.id === id) setSelecionado(null);
+      setExclusao(null);
+      setLimpezasPendentes(lista => result.cleanup_pending ? Array.from(new Set([...lista, id])) : lista.filter(item => item !== id));
+      setMensagemAdmin(result.cleanup_pending
+        ? "Inscrição excluída. A limpeza de alguns anexos ficou pendente; use o botão abaixo para concluir."
+        : "Inscrição e anexos excluídos.");
+    } catch (error) {
+      setMensagemAdmin(error instanceof Error ? error.message : "Não foi possível excluir a inscrição.");
+    } finally { setExcluindo(false); }
+  }
+
+  async function concluirLimpezas() {
+    setLimpandoAnexos(true);
+    try {
+      for (const id of limpezasPendentes) {
+        const result = await (await adminRequest("", { method: "POST", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ action: "cleanup", id }) })).json();
+        if (!result.cleanup_pending) setLimpezasPendentes(lista => lista.filter(item => item !== id));
+      }
+      setMensagemAdmin("Limpeza verificada. As exclusões que ainda precisarem de nova tentativa permanecem indicadas abaixo.");
+    } catch (error) { setMensagemAdmin(error instanceof Error ? error.message : "Não foi possível concluir a limpeza."); }
+    finally { setLimpandoAnexos(false); }
+  }
 
   async function verificarSessao() {
     const { data } = await supabase.auth.getSession();
@@ -639,7 +736,11 @@ export default function AdminPage() {
               </div>
             </div>
 
-            <div className="flex flex-col sm:flex-row gap-3 relative z-[9999]">
+            <div className="flex flex-wrap items-start gap-3 relative z-[9999]">
+              <button onClick={backupGeral} disabled={backupEmAndamento || excluindo}
+                className="rounded-2xl border border-[#C79A4A] bg-[#C79A4A]/10 px-5 py-3 font-black text-[#C79A4A] transition-all hover:bg-[#C79A4A]/20 disabled:opacity-50">
+                {backupEmAndamento ? "Preparando backup..." : "Backup geral"}
+              </button>
               <button
                 onClick={carregarInscritos}
                 disabled={carregandoInscritos}
@@ -734,6 +835,7 @@ export default function AdminPage() {
 
               <button
                 onClick={() => setConfirmarLogout(true)}
+                disabled={backupEmAndamento || excluindo || limpandoAnexos}
                 className="bg-[#B71C1C] hover:bg-red-800 px-5 py-3 rounded-2xl font-black transition-all"
               >
                 Encerrar sessão
@@ -741,6 +843,21 @@ export default function AdminPage() {
             </div>
           </div>
         </div>
+
+        {(progressoBackup || mensagemAdmin) && (
+          <div role="status" aria-live="polite" className="mb-6 rounded-2xl border border-[#C79A4A]/40 bg-[#121212] p-4 text-[#C79A4A]">
+            {progressoBackup || mensagemAdmin}
+          </div>
+        )}
+        {limpezasPendentes.length > 0 && (
+          <div className="mb-6 flex flex-wrap items-center gap-4 rounded-2xl border border-amber-700 bg-[#121212] p-4 text-amber-200">
+            <p>Limpeza de anexos pendente de {limpezasPendentes.length} exclusão(ões).</p>
+            <button onClick={concluirLimpezas} disabled={limpandoAnexos || backupEmAndamento || excluindo}
+              className="rounded-xl border border-amber-700 px-4 py-2 font-bold disabled:opacity-50">
+              {limpandoAnexos ? "Concluindo..." : "Concluir limpeza"}
+            </button>
+          </div>
+        )}
 
         <div className="grid sm:grid-cols-2 lg:grid-cols-6 gap-4 mb-8">
           <CardResumo
@@ -1078,6 +1195,10 @@ export default function AdminPage() {
                         >
                           Ver ficha
                         </button>
+                        <button onClick={() => { setMensagemAdmin(""); setExclusao(item); }} disabled={backupEmAndamento || excluindo}
+                          className="mt-2 block rounded-xl border border-red-800 px-4 py-2 font-bold text-red-300 hover:bg-red-950 disabled:opacity-50">
+                          Excluir
+                        </button>
                       </td>
                     </tr>
                   );
@@ -1101,9 +1222,16 @@ export default function AdminPage() {
           alterarStatus={alterarStatus}
           salvarObservacaoAdmin={salvarObservacaoAdmin}
           abrirWhatsApp={abrirWhatsApp}
+          excluir={(item) => { setMensagemAdmin(""); setExclusao(item); }}
+          exclusaoBloqueada={backupEmAndamento || excluindo}
           classeStatus={classeStatus}
           formatarData={formatarData}
         />
+      )}
+
+      {exclusao && (
+        <DeleteRegistrationDialog nome={exclusao.nome} busy={excluindo} error={mensagemAdmin} onConfirm={excluirInscricao}
+          onCancel={() => { if (!excluindo) setExclusao(null); }} />
       )}
 
       {confirmarLogout && (
@@ -1149,6 +1277,8 @@ function FichaCompleta({
   alterarStatus,
   salvarObservacaoAdmin,
   abrirWhatsApp,
+  excluir,
+  exclusaoBloqueada,
   classeStatus,
   formatarData,
 }: {
@@ -1157,6 +1287,8 @@ function FichaCompleta({
   alterarStatus: (id: string, novoStatus: string) => void;
   salvarObservacaoAdmin: (id: string, observacao: string) => Promise<boolean>;
   abrirWhatsApp: (item: Inscrito) => void;
+  excluir: (item: Inscrito) => void;
+  exclusaoBloqueada: boolean;
   classeStatus: (status: string) => string;
   formatarData: (data: string) => string;
 }) {
@@ -1308,6 +1440,11 @@ function FichaCompleta({
               className="mt-4 w-full bg-green-600 hover:bg-green-700 text-white px-4 py-3 rounded-xl font-black transition-all"
             >
               Abrir conversa
+            </button>
+
+            <button onClick={() => excluir(item)} disabled={exclusaoBloqueada}
+              className="mt-3 w-full rounded-xl border border-red-800 px-4 py-3 font-black text-red-300 hover:bg-red-950 disabled:opacity-50">
+              Excluir inscrição
             </button>
 
             <div className="mt-4 space-y-3">

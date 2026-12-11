@@ -1,0 +1,44 @@
+const fs=require('node:fs'),vm=require('node:vm'),ts=require('typescript');
+const assert=require('node:assert/strict'),{test}=require('node:test');
+const source=fs.readFileSync(require('node:path').resolve(__dirname,'../supabase/functions/admin-registrations/index.ts'),'utf8').replace(/^import .*;\r?\n/,'');
+const js=ts.transpileModule(source,{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS}}).outputText;
+const id='00000000-0000-4000-8000-000000000001',admin='00000000-0000-4000-8000-000000000099',token='a'.repeat(64);
+const row={id,nome:'Teste',categoria:'equipe',campo_extra:'preservado',foto_url:'https://example.supabase.co/functions/v1/registration-file?token='+token};
+const file={token,registration_id:id,bucket_id:'fotos',object_name:'foto.jpg',file_kind:'foto',revoked_at:null};
+function harness(options={}){
+  const tables={site_admins:options.nonAdmin?[]:[{user_id:admin}],inscritos:structuredClone(options.rows||[row]),registration_file_tokens:structuredClone(options.tokens||[file]),registration_deletion_jobs:structuredClone(options.jobs||[])},calls=[];
+  let handler;
+  const db={
+    auth:{getUser:async jwt=>({data:{user:jwt==='valid'?{id:admin,user_metadata:{role:'admin'}}:null},error:jwt==='valid'?null:{message:'bad token'}})},
+    from(table){
+      const filters=[];let key,maximum=Infinity,single=false,patch;
+      const q={
+        select(){return q},eq(k,v){filters.push(r=>r[k]===v);return q},gt(k,v){filters.push(r=>r[k]>v);return q},is(k,v){filters.push(r=>(r[k]??null)===v);return q},
+        order(k){key=k;return q},limit(n){maximum=n;return q},maybeSingle(){single=true;return q},update(value){patch=value;return q},
+        then(resolve,reject){calls.push({operation:patch?'update':'select',table});let result=(tables[table]||[]).filter(r=>filters.every(f=>f(r)));if(key)result.sort((a,b)=>String(a[key]).localeCompare(String(b[key])));result=result.slice(0,maximum);if(patch)result.forEach(r=>Object.assign(r,patch));return Promise.resolve({data:single?result[0]||null:result,error:null}).then(resolve,reject)}
+      };return q;
+    },
+    async rpc(name,args){calls.push({operation:'rpc',name,args});if(options.rpcError)return{error:{message:options.rpcError}};tables.registration_deletion_jobs.push({registration_id:args.p_registration_id,files:[{bucket_id:'fotos',object_name:'foto.jpg'}],completed_at:null});tables.inscritos=tables.inscritos.filter(r=>r.id!==args.p_registration_id);return{data:{deleted:true},error:null}},
+    storage:{from(bucket){return{
+      async remove(objects){calls.push({operation:'remove',bucket,objects});return{error:options.removeFailure?{message:'offline'}:null}},
+      async download(object){calls.push({operation:'download',bucket,object});return{data:new Blob(['original'],{type:'image/jpeg'}),error:null}}
+    }}}
+  };
+  vm.runInNewContext(js,{createClient:()=>db,Deno:{env:{get:name=>name==='SUPABASE_URL'?'https://example.supabase.co':'mock'},serve:fn=>{handler=fn}},Request,Response,URL,console:{error(){}}});
+  return{tables,calls,request:(query='',init={},jwt='valid')=>handler(new Request('https://example.supabase.co/functions/v1/admin-registrations'+query,{...init,headers:{...(jwt?{Authorization:'Bearer '+jwt}:{}),...init.headers}}))};
+}
+function deletion(action='delete',confirmation='EXCLUIR'){return{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action,id,confirmation})}}
+for(const jwt of ['','invalid'])test('backup recusa sessão ausente/inválida '+jwt,async()=>{const h=harness();assert.equal((await h.request('?action=backup',{},jwt)).status,401);assert.equal(h.calls.length,0)});
+test('metadado de admin no usuário não substitui associação administrativa',async()=>{const h=harness({nonAdmin:true});assert.equal((await h.request('?action=backup')).status,403);assert.equal((await h.request('',deletion())).status,403);assert.ok(!h.calls.some(c=>['rpc','remove'].includes(c.operation)))});
+test('backup mantém todos os campos e identifica anexo privado',async()=>{const h=harness(),response=await h.request('?action=backup');assert.equal(response.status,200);assert.match(response.headers.get('cache-control'),/no-store/);const result=await response.json();assert.equal(result.registrations[0].campo_extra,'preservado');assert.equal(result.files[0].archive_path,'anexos/'+id+'/foto.jpg')});
+test('backup percorre mais de mil inscrições das duas categorias',async()=>{const rows=Array.from({length:1003},(_,i)=>({id:'00000000-0000-4000-8000-'+i.toString(16).padStart(12,'0'),categoria:i%2?'equipe':'participante'}));const h=harness({rows,tokens:[]}),result=await(await h.request('?action=backup')).json();assert.equal(result.registrations.length,1003);assert.equal(new Set(result.registrations.map(r=>r.id)).size,1003)});
+test('referência externa não causa busca externa nem backup incompleto silencioso',async()=>{const h=harness({rows:[{...row,foto_url:'https://untrusted.invalid/file'}]});assert.equal((await h.request('?action=backup')).status,409);assert.ok(!h.calls.some(c=>c.operation==='download'))});
+test('token de outra inscrição não autoriza download',async()=>{const h=harness({tokens:[{...file,registration_id:admin}]});assert.equal((await h.request('?action=file&id='+id+'&kind=foto&expected_token='+token)).status,409);assert.ok(!h.calls.some(c=>c.operation==='download'))});
+test('token revogado não autoriza download',async()=>{const h=harness({tokens:[{...file,revoked_at:'2026-12-11T00:00:00Z'}]});assert.equal((await h.request('?action=file&id='+id+'&kind=foto&expected_token='+token)).status,409);assert.ok(!h.calls.some(c=>c.operation==='download'))});
+test('origem externa não é autorizada nem consulta dados',async()=>{const h=harness();assert.equal((await h.request('?action=backup',{headers:{Origin:'https://untrusted.invalid'}})).status,403);assert.equal(h.calls.length,0)});
+test('download autenticado preserva bytes e impede cache público',async()=>{const h=harness(),r=await h.request('?action=file&id='+id+'&kind=foto&expected_token='+token);assert.equal(r.status,200);assert.equal(await r.text(),'original');assert.match(r.headers.get('cache-control'),/private, no-store/)});
+test('sem confirmação nenhuma exclusão é executada',async()=>{const h=harness();assert.equal((await h.request('',deletion('delete',''))).status,400);assert.ok(!h.calls.some(c=>c.operation==='rpc'))});
+test('exclusão confirmada usa identidade verificada e remove arquivos',async()=>{const h=harness(),r=await h.request('',deletion()),result=await r.json();assert.equal(r.status,200);assert.equal(result.deleted,true);assert.equal(result.cleanup_pending,false);assert.equal(h.calls.find(c=>c.operation==='rpc').args.p_admin_id,admin);assert.ok(h.calls.some(c=>c.operation==='remove'));assert.ok(h.tables.registration_deletion_jobs[0].completed_at)});
+test('erro no banco impede remoção dos arquivos',async()=>{const h=harness({rpcError:'ATTACHMENT_METADATA_MISSING'});assert.equal((await h.request('',deletion())).status,409);assert.ok(!h.calls.some(c=>c.operation==='remove'))});
+test('Storage indisponível mantém limpeza pendente para nova tentativa',async()=>{const h=harness({removeFailure:true}),result=await(await h.request('',deletion())).json();assert.equal(result.deleted,true);assert.equal(result.cleanup_pending,true);assert.equal(h.tables.registration_deletion_jobs[0].completed_at,null)});
+test('nova tentativa de limpeza não executa outra exclusão',async()=>{const h=harness({jobs:[{registration_id:id,files:[{bucket_id:'fotos',object_name:'foto.jpg'}],completed_at:null}]});assert.equal((await h.request('?action=pending')).status,200);const result=await(await h.request('',deletion('cleanup'))).json();assert.equal(result.cleanup_pending,false);assert.ok(!h.calls.some(c=>c.operation==='rpc'))});

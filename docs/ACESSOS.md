@@ -38,5 +38,6 @@ Base: https://oxdskhrbfslrjakutoye.supabase.co/functions/v1
 | registration-file | GET de documento privado mediante token válido; URLs com token devem ser tratadas como confidenciais |
 | site-payment | Checkout desativado; retorna HTTP 410 |
 | mercado-pago-webhook | Recepção de notificações assinadas do provedor legado; preservado para conciliação |
+| admin-registrations | Backup, download de anexos e exclusão; exige sessão válida e associação administrativa |
 
 Esses serviços não são páginas de navegação. A presença do webhook de pagamento não significa que o checkout esteja habilitado.

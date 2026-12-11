@@ -1,6 +1,6 @@
 # Backend do FORJADOS Site
 
-Projeto hospedado: oxdskhrbfslrjakutoye. Esta pasta registra o código das quatro Edge Functions e as oito migrações encontradas no histórico do banco em 2026-12-11. Não contém dados de participantes nem valores de segredos.
+Projeto hospedado: oxdskhrbfslrjakutoye. Esta pasta registra o código das Edge Functions e o histórico de migrações do banco, incluindo as alterações posteriores à recuperação do ambiente hospedado. Não contém dados de participantes nem valores de segredos.
 
 ## Histórico de migrações
 
@@ -20,6 +20,12 @@ Variáveis necessárias:
 - submit-registration e registration-file: SUPABASE_URL e SUPABASE_SERVICE_ROLE_KEY, fornecidas pelo ambiente do Supabase.
 - mercado-pago-webhook e _shared/payment.ts: variáveis MERCADO_PAGO_ACCESS_TOKEN, MERCADO_PAGO_WEBHOOK_SECRET, MERCADO_PAGO_MODE e MERCADO_PAGO_ENABLED, quando aplicáveis ao legado.
 - O limite de tentativas e o webhook de inscrições usam registration_webhook em public.site_runtime_secrets.
+
+## Administração de inscrições
+
+admin-registrations valida o JWT com getUser e a associação em site_admins em todas as operações. Fornece o backup e o download autenticado de anexos e coordena a exclusão com a função SQL admin_delete_registration. A tabela registration_deletion_jobs usa RLS e não possui acesso para anon ou authenticated. A limpeza de arquivos privados usa a API do Storage e pode ser repetida após falhas.
+
+Detalhes de operação e dos arquivos do backup: [Backup e exclusão](../docs/BACKUP-E-EXCLUSAO.md).
 
 ## WhatsApp
 
