@@ -7,6 +7,7 @@ Endereço público principal: https://forjados-site-theta.vercel.app
 | / | Página inicial | Público |
 | /inscricao | Formulário de inscrição | Público; reescrito internamente para /inscricao-segura |
 | /inscricao-segura | Mesmo formulário de inscrição | Público |
+| /inscricaoequipe | Formulário exclusivo de inscrição da equipe | Público por link direto; categoria equipe; sem indexação |
 | /admin | Painel administrativo | Login; dados protegidos por autorização no banco |
 | /admin/redefinir-senha | Redefinição de senha administrativa | Requer sessão ou link de recuperação válido |
 | /termo-de-ciencia | Termo de participação | Público |
@@ -15,7 +16,7 @@ Endereço público principal: https://forjados-site-theta.vercel.app
 
 A página inicial também possui as âncoras /#inicio, /#sobre e /#informacoes.
 
-Não existe página exclusiva de inscrição da equipe no código atual. A coluna categoria no banco não cria uma página nem torna um parâmetro de URL funcional.
+A rota /inscricaoequipe envia a categoria equipe, validada no backend. As rotas /inscricao e /inscricao-segura enviam participante. O admin permite filtrar as categorias, consultar a categoria na ficha e exportá-la no CSV. Totais e exportações respeitam a categoria selecionada. Não há etapa de checkout nesses formulários.
 
 ## Endereços da Vercel
 

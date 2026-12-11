@@ -39,6 +39,9 @@ jobs:
       - name: Lint
         run: npm run lint
 
+      - name: Check registration categories and document protection
+        run: npm test
+
       - name: Build production bundle
         env:
           NEXT_PUBLIC_SUPABASE_URL: https://oxdskhrbfslrjakutoye.supabase.co

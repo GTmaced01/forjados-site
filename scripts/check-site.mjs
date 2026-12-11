@@ -3,7 +3,7 @@ import http from 'node:http';
 
 const base = new URL(process.env.SITE_URL || 'http://localhost:3100');
 const api = new URL('https://oxdskhrbfslrjakutoye.supabase.co/functions/v1/');
-const pages = ['/', '/inscricao', '/inscricao-segura', '/admin', '/admin/redefinir-senha', '/termo-de-ciencia', '/politica-de-privacidade'];
+const pages = ['/', '/inscricao', '/inscricao-segura', '/inscricaoequipe', '/admin', '/admin/redefinir-senha', '/termo-de-ciencia', '/politica-de-privacidade'];
 
 // Allow a freshly started local server to become ready before checking pages.
 if (['localhost', '127.0.0.1'].includes(base.hostname)) {
@@ -23,11 +23,18 @@ for (const path of pages) {
   assert.equal(response.status, 200, path);
   assert.match(response.headers.get('content-type') || '', /text\/html/, path);
   const html = await response.text();
-  if (path === '/inscricao' || path === '/inscricao-segura') {
+  if (path === '/inscricao' || path === '/inscricao-segura' || path === '/inscricaoequipe') {
     for (const field of ['nome', 'cpf', 'foto', 'aceitou_termo', 'aceitou_politica']) {
       assert.ok(html.includes('name="' + field + '"'), path + ': ' + field);
     }
     assert.ok(!html.includes('name="comprovante"'), 'Registration must not require a payment receipt.');
+    const category = path === '/inscricaoequipe' ? 'equipe' : 'participante';
+    assert.match(html, new RegExp('name="categoria"[^>]*value="' + category + '"'), path + ': category');
+    assert.ok(!html.includes('/pagamento'), 'Registration must not link to a checkout.');
+    if (category === 'equipe') {
+      assert.ok(html.includes('FICHA DE INSCRIÇÃO · EQUIPE'));
+      assert.match(html, /name="robots" content="noindex, nofollow"/);
+    }
   }
   console.log('OK page ' + path);
 }

@@ -139,6 +139,7 @@ export default function AdminPage() {
   const [inscritos, setInscritos] = useState<Inscrito[]>([]);
   const [busca, setBusca] = useState("");
   const [filtro, setFiltro] = useState<FiltroStatus>("todos");
+  const [categoria, setCategoria] = useState<"todos" | "participante" | "equipe">("todos");
   const [selecionado, setSelecionado] = useState<Inscrito | null>(null);
   const [menuExportarAberto, setMenuExportarAberto] = useState(false);
   const [confirmarLogout, setConfirmarLogout] = useState(false);
@@ -334,12 +335,16 @@ export default function AdminPage() {
     return "Pendente";
   }
 
-  const listaPagos = inscritos.filter(
+  const inscritosCategoria = inscritos.filter(
+    (item) => categoria === "todos" || (item.categoria || "participante") === categoria
+  );
+
+  const listaPagos = inscritosCategoria.filter(
     (item) =>
       item.pagamento_status === "pago" || item.pagamento_status === "approved"
   );
 
-  const listaPendentes = inscritos.filter((item) => {
+  const listaPendentes = inscritosCategoria.filter((item) => {
     return (
       item.pagamento_status !== "pago" &&
       item.pagamento_status !== "approved" &&
@@ -347,19 +352,19 @@ export default function AdminPage() {
     );
   });
 
-  const listaCancelados = inscritos.filter(
+  const listaCancelados = inscritosCategoria.filter(
     (item) => item.pagamento_status === "cancelado"
   );
 
-  const listaMenores = inscritos.filter(
+  const listaMenores = inscritosCategoria.filter(
     (item) => calcularIdadePorNascimento(item.data_nascimento, item.idade) < 18
   );
 
-  const listaAniversariantes = inscritos.filter((item) =>
+  const listaAniversariantes = inscritosCategoria.filter((item) =>
     ehAniversarianteDoMes(item.data_nascimento)
   );
 
-  const inscritosFiltrados = inscritos.filter((item) => {
+  const inscritosFiltrados = inscritosCategoria.filter((item) => {
     const texto = busca.toLowerCase();
 
     const idadeCalculada = calcularIdadePorNascimento(
@@ -403,6 +408,7 @@ export default function AdminPage() {
   function exportarCSV(lista: Inscrito[], nomeArquivo: string) {
     const cabecalho = [
       "Nome",
+      "Categoria",
       "CPF",
       "Telefone",
       "Email",
@@ -432,6 +438,7 @@ export default function AdminPage() {
 
     const linhas = lista.map((item) => [
       item.nome,
+      item.categoria === "equipe" ? "Equipe" : "Participante",
       item.cpf,
       item.telefone,
       item.email,
@@ -485,7 +492,7 @@ export default function AdminPage() {
     const tamanhos = ["PP", "P", "M", "G", "GG", "XG", "EXG"];
 
     const contagem = tamanhos.map((tamanho) => {
-      const quantidade = inscritos.filter((item) => {
+      const quantidade = inscritosCategoria.filter((item) => {
         const camisa = String(item.camisa || "").trim().toUpperCase();
         return camisa === tamanho;
       }).length;
@@ -658,7 +665,7 @@ export default function AdminPage() {
                     <MenuExportar
                       label="Exportar todos"
                       onClick={() => {
-                        exportarCSV(inscritos, "todos-inscritos-forjados.csv");
+                        exportarCSV(inscritosCategoria, "todos-inscritos-forjados.csv");
                         setMenuExportarAberto(false);
                       }}
                     />
@@ -738,7 +745,7 @@ export default function AdminPage() {
         <div className="grid sm:grid-cols-2 lg:grid-cols-6 gap-4 mb-8">
           <CardResumo
             titulo="Total"
-            valor={inscritos.length}
+            valor={inscritosCategoria.length}
             detalhe="Inscrições recebidas"
           />
 
@@ -780,6 +787,23 @@ export default function AdminPage() {
 
         <div className="bg-[#121212] border border-[#2A2A2A] rounded-[28px] p-4 sm:p-5 mb-6 shadow-xl">
           <div className="flex flex-col gap-4">
+            <label className="text-gray-300 text-sm flex flex-wrap items-center gap-3">
+              Categoria
+              <select
+                value={categoria}
+                onChange={(event) => {
+                  setCategoria(event.target.value as "todos" | "participante" | "equipe");
+                  setSelecionado(null);
+                }}
+                className="bg-[#090909] border border-[#444] rounded-xl p-3 focus:border-[#C79A4A]"
+              >
+                <option value="todos">Todas as categorias</option>
+                <option value="participante">Participantes</option>
+                <option value="equipe">Equipe</option>
+              </select>
+            </label>
+            <p className="text-gray-500 text-sm">Os totais e as exportações respeitam a categoria selecionada.</p>
+
             <input
               type="text"
               placeholder="Buscar por nome, CPF, telefone, e-mail, endereço, cidade, igreja, camisa, nascimento, status, gestante ou imagem..."
@@ -838,7 +862,7 @@ export default function AdminPage() {
                 {inscritosFiltrados.length}
               </span>{" "}
               de{" "}
-              <span className="text-white font-bold">{inscritos.length}</span>{" "}
+              <span className="text-white font-bold">{inscritosCategoria.length}</span>{" "}
               inscritos.
             </p>
           </div>
@@ -1314,6 +1338,7 @@ function FichaCompleta({
           <div className="space-y-8">
             <Secao titulo="Dados pessoais">
               <Campo label="Nome" valor={item.nome} />
+              <Campo label="Categoria" valor={item.categoria === "equipe" ? "Equipe" : "Participante"} />
               <Campo label="CPF" valor={item.cpf} />
               <Campo label="WhatsApp" valor={item.telefone} />
               <Campo label="E-mail" valor={item.email} />

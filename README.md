@@ -18,6 +18,8 @@ A aplicação foi desenvolvida para centralizar a apresentação do evento e red
 - aceite de termo de participação, política de privacidade e uso de imagem;
 - fluxo de inscrição intermediado por Supabase Edge Function;
 - painel administrativo autenticado;
+- inscrição da equipe em `/inscricaoequipe`, com categoria própria no banco;
+- filtro de equipe/participantes, totais por categoria e categoria no CSV do admin;
 - busca, filtros e acompanhamento do status de pagamento;
 - observações administrativas e exportação de dados;
 - páginas de termos e política de privacidade;
@@ -87,6 +89,7 @@ A Edge Function de inscrição e as migrations do diretório \`supabase/\` preci
 
 ```bash
 npm run lint
+npm test
 npm run build
 ```
 
