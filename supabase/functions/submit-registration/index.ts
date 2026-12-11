@@ -1,4 +1,5 @@
 import { createClient } from 'npm:@supabase/supabase-js@2.110.2';
+import { requiresPastoralAuthorization } from '../_shared/church.ts';
 
 const SUPABASE_URL = Deno.env.get('SUPABASE_URL') || '';
 const SUPABASE_SERVICE_ROLE_KEY = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') || '';
@@ -301,7 +302,7 @@ Deno.serve(async (request) => {
     const dataNascimento = readText(form, 'data_nascimento', 10, true);
     const congrega = readText(form, 'congrega', 10, true);
     const igrejaInput = readText(form, 'igreja', 160, false);
-    const sexo = readText(form, 'sexo', 30, form.get('form_version') === '2') || null;
+    const sexo = readText(form, 'sexo', 30, ['2', '3'].includes(String(form.get('form_version')))) || null;
     if (sexo && !['homem', 'mulher', 'prefiro_nao_responder'].includes(sexo)) {
       throw new FieldError('sexo', 'Selecione Homem, Mulher ou Prefiro não responder.');
     }
@@ -356,6 +357,7 @@ Deno.serve(async (request) => {
     const foto = form.get('foto');
     const comprovante = form.get('comprovante');
     const autorizacao = form.get('autorizacao_menor');
+    const pastoral = form.get('autorizacao_pastoral');
     if (!(foto instanceof File)) throw new FieldError('foto', 'A foto de rosto é obrigatória.');
     // Accept receipts from older clients, but registration no longer requires payment.
     const comprovanteFile = comprovante instanceof File && comprovante.size > 0 ? comprovante : null;
@@ -378,6 +380,15 @@ Deno.serve(async (request) => {
       }
     }
 
+    let pastoralFile: File | null = null;
+    let pastoralType: DetectedFile | null = null;
+    if (requiresPastoralAuthorization(congrega, igrejaInput)) {
+      if (!(pastoral instanceof File) || !pastoral.size) throw new FieldError('autorizacao_pastoral', 'Envie a autorização pastoral assinada. Atualize a página se o campo não aparecer.');
+      pastoralFile = pastoral;
+      pastoralType = await detectFile(pastoralFile, true);
+      if (!pastoralType) throw new FieldError('autorizacao_pastoral', 'Autorização pastoral inválida. Use JPG, PNG, WebP ou PDF com até 5 MB.');
+    }
+
     const fotoPath = await uploadFile('fotos', foto, fotoType, uploaded);
     const comprovantePath = comprovanteFile && comprovanteType
       ? await uploadFile('comprovantes', comprovanteFile, comprovanteType, uploaded)
@@ -385,11 +396,15 @@ Deno.serve(async (request) => {
     const autorizacaoPath = autorizacaoFile && autorizacaoType
       ? await uploadFile('autorizacoes', autorizacaoFile, autorizacaoType, uploaded)
       : '';
+    const pastoralPath = pastoralFile && pastoralType
+      ? await uploadFile('autorizacoes', pastoralFile, pastoralType, uploaded)
+      : '';
 
     registrationId = crypto.randomUUID();
     const fotoToken = randomToken();
     const comprovanteToken = comprovantePath ? randomToken() : '';
     const autorizacaoToken = autorizacaoPath ? randomToken() : '';
+    const pastoralToken = pastoralPath ? randomToken() : '';
 
     const row = {
       id: registrationId,
@@ -415,6 +430,7 @@ Deno.serve(async (request) => {
       foto_url: `${FILE_PROXY_BASE}${fotoToken}`,
       comprovante_url: comprovanteToken ? `${FILE_PROXY_BASE}${comprovanteToken}` : null,
       autorizacao_menor_url: autorizacaoToken ? `${FILE_PROXY_BASE}${autorizacaoToken}` : '',
+      autorizacao_pastoral_url: pastoralToken ? `${FILE_PROXY_BASE}${pastoralToken}` : null,
       pagamento_status: 'pendente',
       observacao_admin: '',
       aceitou_termo: aceitouTermo,
@@ -430,6 +446,10 @@ Deno.serve(async (request) => {
     }
 
     const tokenRows = [
+      ...(pastoralToken ? [{
+        token: pastoralToken, registration_id: registrationId,
+        bucket_id: 'autorizacoes', object_name: pastoralPath, file_kind: 'pastoral',
+      }] : []),
       {
         token: fotoToken,
         registration_id: registrationId,

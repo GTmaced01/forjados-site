@@ -2,7 +2,7 @@ import { Zip, ZipPassThrough, strToU8 } from "fflate";
 
 export type BackupFile = {
   registration_id: string;
-  kind: "foto" | "comprovante" | "autorizacao";
+  kind: "foto" | "comprovante" | "autorizacao" | "pastoral";
   expected_token: string;
   archive_path: string;
 };
@@ -53,7 +53,7 @@ export async function buildBackup(
     const files = [];
     for (let index = 0; index < manifest.files.length; index++) {
       const file = manifest.files[index];
-      if (!/^anexos\/[a-f0-9-]{36}\/(foto|comprovante|autorizacao)\.(jpg|jpeg|png|webp|pdf|bin)$/i.test(file.archive_path)) {
+      if (!/^anexos\/[a-f0-9-]{36}\/(foto|comprovante|autorizacao|pastoral)\.(jpg|jpeg|png|webp|pdf|bin)$/i.test(file.archive_path)) {
         throw new Error("Nome de anexo inválido. O backup não foi concluído.");
       }
       progress("Baixando anexos: " + (index + 1) + " de " + manifest.files.length);

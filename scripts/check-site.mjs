@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import http from 'node:http';
+import { createHash } from 'node:crypto';
 
 const base = new URL(process.env.SITE_URL || 'http://localhost:3100');
 const api = new URL('https://oxdskhrbfslrjakutoye.supabase.co/functions/v1/');
@@ -36,6 +37,7 @@ for (const path of pages) {
     assert.ok(html.includes('official-footer') && html.includes('forjados.ofc@gmail.com'), path + ': shared footer');
     assert.ok(html.includes('bg-[#C79A4A]'), path + ': golden CTA');
     assert.ok(html.includes('são obrigatórios.'), path + ': required-field instructions');
+    assert.match(html, /name="form_version"[^>]*value="3"/, path + ': pastoral-capable form');
     if (category === 'equipe') {
       assert.ok(html.includes('FICHA DE INSCRIÇÃO · EQUIPE'));
       assert.match(html, /name="robots" content="noindex, nofollow"/);
@@ -49,6 +51,13 @@ assert.equal(pdf.status, 200);
 assert.match(pdf.headers.get('content-type') || '', /application\/pdf/);
 assert.ok(new Uint8Array(await pdf.arrayBuffer()).length > 1000);
 console.log('OK minor authorization PDF');
+
+const pastoralPdf = await fetch(new URL('/modelo-autorizacao-pastoral.pdf', base));
+assert.equal(pastoralPdf.status, 200);
+assert.match(pastoralPdf.headers.get('content-type') || '', /application\/pdf/);
+const pastoralBytes = new Uint8Array(await pastoralPdf.arrayBuffer());
+assert.equal(createHash('sha256').update(pastoralBytes).digest('hex'), '93518403d23470ff2c85aaf117bf93235fcb6ae200661f18b9a0e2a4cf17a358');
+console.log('OK pastoral authorization PDF matches the supplied original');
 
 const missing = await fetch(new URL('/pagina-inexistente-verificacao', base));
 assert.equal(missing.status, 404);

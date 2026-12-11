@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { supabase } from "../lib/supabase";
 import DeleteRegistrationDialog from "./_components/DeleteRegistrationDialog";
 import type { BackupManifest } from "../lib/backup";
+import { isHostChurch } from "../../supabase/functions/_shared/church";
 
 async function adminRequest(query: string, init: RequestInit = {}) {
   const { data, error } = await supabase.auth.getSession();
@@ -52,6 +53,7 @@ type Inscrito = {
   foto_url: string;
   comprovante_url: string;
   autorizacao_menor_url: string;
+  autorizacao_pastoral_url: string | null;
 
   pagamento_status: string;
   categoria?: "participante" | "equipe";
@@ -155,6 +157,11 @@ function textoGestante(valor?: string | null) {
   if (valor === "sim") return "Sim";
   if (valor === "nao") return "Não";
   return "-";
+}
+
+function statusPastoral(item: Inscrito) {
+  if (!item.igreja) return "Não informado";
+  return item.igreja === "Não congrega" || isHostChurch(item.igreja) ? "Dispensada" : "Não enviada";
 }
 
 export default function AdminPage() {
@@ -540,6 +547,7 @@ export default function AdminPage() {
       "Foto",
       "Comprovante",
       "Autorizacao menor",
+      "Autorizacao pastoral",
       "Data inscricao",
     ];
 
@@ -571,6 +579,7 @@ export default function AdminPage() {
       item.foto_url,
       item.comprovante_url,
       item.autorizacao_menor_url,
+      item.autorizacao_pastoral_url,
       formatarData(item.created_at),
     ]);
 
@@ -1020,6 +1029,7 @@ export default function AdminPage() {
                   <th className="p-4 text-left">Imagem</th>
                   <th className="p-4 text-left">Comprovante</th>
                   <th className="p-4 text-left">Autorização</th>
+                  <th className="p-4 text-left">Autorização pastoral</th>
                   <th className="p-4 text-left">Status</th>
                   <th className="p-4 text-left">Ações</th>
                 </tr>
@@ -1183,6 +1193,10 @@ export default function AdminPage() {
                         ) : (
                           <span className="text-gray-500">Não precisa</span>
                         )}
+                      </td>
+
+                      <td className="p-4">
+                        {item.autorizacao_pastoral_url ? <a href={item.autorizacao_pastoral_url} target="_blank" rel="noopener noreferrer" className="inline-block rounded-xl bg-[#C79A4A] px-4 py-2 font-black text-black hover:bg-yellow-600">Abrir pastoral</a> : <span className="text-sm text-gray-400">{statusPastoral(item)}</span>}
                       </td>
 
                       <td className="p-4">
@@ -1610,6 +1624,12 @@ function FichaCompleta({
                 url={item.autorizacao_menor_url}
                 textoBotao="Abrir autorização"
                 textoVazio={ehMenor ? "Pendente" : "Não precisa"}
+              />
+              <Anexo
+                titulo="Autorização pastoral"
+                url={item.autorizacao_pastoral_url || ""}
+                textoBotao="Abrir autorização pastoral"
+                textoVazio={statusPastoral(item)}
               />
             </Secao>
           </div>

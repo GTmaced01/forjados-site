@@ -18,6 +18,10 @@ As funções foram recuperadas do ambiente hospedado na versão 0.3.1. A partir 
 
 A partir da versão 0.3.4, a migração registration_sex acrescenta a resposta declarada de sexo (homem, mulher ou prefiro_nao_responder). Cadastros anteriores conservam NULL, sem inferência. O formulário versão 2 exige essa escolha; gravidez só é exigida para mulher e fica NULL nas outras escolhas. Clientes antigos sem form_version continuam aceitos com a validação anterior de gravidez. Erros de campo retornam field_errors para apresentação junto do controle correspondente.
 
+A versão 0.3.5 exige autorização pastoral assinada para quem congrega em outra igreja. A regra de reconhecimento da IEST/Sal da Terra é compartilhada entre formulário e Edge Function, ignorando caixa, acentos e pontuação. A exigência é conferida no servidor inclusive para clientes antigos; estes devem atualizar a página se não exibirem o novo campo. O formulário atual usa form_version=3. Quem não congrega e membros da igreja responsável são dispensados.
+
+O documento pastoral é separado da autorização de menor, usa o bucket privado autorizacoes e um token de tipo pastoral. O admin, CSV e backup incluem autorizacao_pastoral_url. O backup inclui os bytes como pastoral.pdf (ou extensão original), e a exclusão verifica o vínculo e agenda sua remoção junto dos demais anexos. O modelo público em public/modelo-autorizacao-pastoral.pdf é uma cópia exata do PDF fornecido, sem dados preenchidos.
+
 Variáveis necessárias:
 - submit-registration e registration-file: SUPABASE_URL e SUPABASE_SERVICE_ROLE_KEY, fornecidas pelo ambiente do Supabase.
 - mercado-pago-webhook e _shared/payment.ts: variáveis MERCADO_PAGO_ACCESS_TOKEN, MERCADO_PAGO_WEBHOOK_SECRET, MERCADO_PAGO_MODE e MERCADO_PAGO_ENABLED, quando aplicáveis ao legado.

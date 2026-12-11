@@ -42,3 +42,24 @@ test('exclusão confirmada usa identidade verificada e remove arquivos',async()=
 test('erro no banco impede remoção dos arquivos',async()=>{const h=harness({rpcError:'ATTACHMENT_METADATA_MISSING'});assert.equal((await h.request('',deletion())).status,409);assert.ok(!h.calls.some(c=>c.operation==='remove'))});
 test('Storage indisponível mantém limpeza pendente para nova tentativa',async()=>{const h=harness({removeFailure:true}),result=await(await h.request('',deletion())).json();assert.equal(result.deleted,true);assert.equal(result.cleanup_pending,true);assert.equal(h.tables.registration_deletion_jobs[0].completed_at,null)});
 test('nova tentativa de limpeza não executa outra exclusão',async()=>{const h=harness({jobs:[{registration_id:id,files:[{bucket_id:'fotos',object_name:'foto.jpg'}],completed_at:null}]});assert.equal((await h.request('?action=pending')).status,200);const result=await(await h.request('',deletion('cleanup'))).json();assert.equal(result.cleanup_pending,false);assert.ok(!h.calls.some(c=>c.operation==='rpc'))});
+
+const pastoralToken = 'p'.repeat(64);
+const pastoralRow = { ...row, autorizacao_pastoral_url: 'https://example.supabase.co/functions/v1/registration-file?token=' + pastoralToken };
+const pastoralFile = { token: pastoralToken, registration_id: id, bucket_id: 'autorizacoes', object_name: 'pastoral.pdf', file_kind: 'pastoral', revoked_at: null };
+test('backup inclui autorização pastoral e download exige o token da mesma ficha', async () => {
+  const h = harness({ rows: [pastoralRow], tokens: [file, pastoralFile] });
+  const result = await (await h.request('?action=backup')).json();
+  assert.equal(result.files.length, 2);
+  assert.ok(result.files.some(f => f.kind === 'pastoral' && f.archive_path === 'anexos/' + id + '/pastoral.pdf'));
+  const response = await h.request('?action=file&id=' + id + '&kind=pastoral&expected_token=' + pastoralToken);
+  assert.equal(response.status, 200);
+  assert.ok(h.calls.some(c => c.operation === 'download' && c.bucket === 'autorizacoes' && c.object === 'pastoral.pdf'));
+});
+test('autorização pastoral sem token, revogada ou de outra ficha impede backup e download', async () => {
+  for (const tokens of [[file], [file, { ...pastoralFile, revoked_at: '2026-12-11' }], [file, { ...pastoralFile, registration_id: admin }]]) {
+    const h = harness({ rows: [pastoralRow], tokens });
+    assert.equal((await h.request('?action=backup')).status, 409);
+    assert.equal((await h.request('?action=file&id=' + id + '&kind=pastoral&expected_token=' + pastoralToken)).status, 409);
+    assert.ok(!h.calls.some(c => c.operation === 'download'));
+  }
+});

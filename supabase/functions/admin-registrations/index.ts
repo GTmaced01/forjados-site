@@ -8,6 +8,7 @@ const kinds = {
   foto: { field: 'foto_url', bucket: 'fotos' },
   comprovante: { field: 'comprovante_url', bucket: 'comprovantes' },
   autorizacao: { field: 'autorizacao_menor_url', bucket: 'autorizacoes' },
+  pastoral: { field: 'autorizacao_pastoral_url', bucket: 'autorizacoes' },
 } as const;
 type Kind = keyof typeof kinds;
 type Registration = Record<string, unknown> & { id: string };

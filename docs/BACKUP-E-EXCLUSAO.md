@@ -7,7 +7,7 @@ O botão Backup geral no /admin consulta novamente todas as inscrições, de amb
 O navegador prepara um ZIP com:
 - inscricoes.json: todos os campos originais de todas as inscrições;
 - inscricoes.csv: as mesmas informações para planilha, com proteção contra fórmulas em conteúdo fornecido por usuários;
-- anexos/: fotos, comprovantes e autorizações vinculados às fichas, separados por identificador de inscrição;
+- anexos/: fotos, comprovantes, autorizações de menor e autorizações pastorais vinculados às fichas, separados por identificador de inscrição;
 - manifesto.json: data, totais e SHA-256 de cada anexo;
 - LEIA-ME.txt: orientações para usar os arquivos.
 
@@ -31,5 +31,6 @@ Se o Storage estiver indisponível, a limpeza fica registrada e o painel oferece
 ## Validação
 
 - npm test executa os testes isolados dos handlers e do ZIP.
+- supabase/tests/pastoral_authorization.sql confere, com ROLLBACK, a remoção dos dois documentos e a recusa de exclusão quando faltam metadados pastorais.
 - supabase/tests/admin_registration_delete.sql testa permissões, remoção em transação, vínculos e idempotência com dados fictícios. O teste termina com ROLLBACK, incluindo as requisições enfileiradas pelo trigger pg_net, sem notificações externas.
 - npm run test:smoke verifica páginas e recusa de acesso à função administrativa sem sessão.

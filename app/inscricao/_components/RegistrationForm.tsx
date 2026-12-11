@@ -3,6 +3,7 @@
 import { useState } from "react";
 import type { InputHTMLAttributes, ReactNode } from "react";
 import SiteFooter from "../../_components/SiteFooter";
+import { isHostChurch } from "../../../supabase/functions/_shared/church";
 import { calcularIdade, prepareRegistration, SEX_OPTIONS, validateRegistration } from "../../lib/registration-validation";
 import type { FieldErrors } from "../../lib/registration-validation";
 
@@ -57,6 +58,7 @@ export function RegistrationForm({ categoria = "participante" }: { categoria?: "
   const [cpf, setCpf] = useState("");
   const [dataNascimento, setDataNascimento] = useState("");
   const [congrega, setCongrega] = useState("");
+  const [igreja, setIgreja] = useState("");
   const [sexo, setSexo] = useState("");
   const [gestante, setGestante] = useState("");
   const [aceitouTermo, setAceitouTermo] = useState(false);
@@ -87,7 +89,7 @@ export function RegistrationForm({ categoria = "participante" }: { categoria?: "
     if (!tentouEnviar) return;
     const name = event.target.getAttribute("name") || "";
     const next = validateRegistration(new FormData(event.currentTarget));
-    const affected = name === "sexo" ? ["sexo", "gestante"] : name === "congrega" ? ["congrega", "igreja"] :
+    const affected = name === "sexo" ? ["sexo", "gestante"] : name === "congrega" ? ["congrega", "igreja", "autorizacao_pastoral"] : name === "igreja" ? ["igreja", "autorizacao_pastoral"] :
       name === "data_nascimento" ? ["data_nascimento", "autorizacao_menor"] : [name];
     setErrors(previous => {
       const result = { ...previous };
@@ -123,7 +125,7 @@ export function RegistrationForm({ categoria = "participante" }: { categoria?: "
         return;
       }
       form.reset();
-      setCpf(""); setDataNascimento(""); setCongrega(""); setSexo(""); setGestante("");
+      setCpf(""); setDataNascimento(""); setCongrega(""); setIgreja(""); setSexo(""); setGestante("");
       setAceitouTermo(false); setAceitouPolitica(false); setAutorizaUsoImagem(false);
       setErrors({}); setTentouEnviar(false); setSucesso(true);
       setMensagem(categoria === "equipe" ? "Inscrição na equipe enviada com sucesso! Seus dados foram recebidos com segurança." : "Inscrição enviada com sucesso! Seus dados foram recebidos com segurança.");
@@ -137,7 +139,7 @@ export function RegistrationForm({ categoria = "participante" }: { categoria?: "
   }
   function selectField(name: string, label: string, choices: readonly Choice[], value?: string, onChange?: (value: string) => void) {
     return (
-      <Field id={idFor(name)} label={label} error={errorFor(name)}>
+      <Field id={idFor(name)} label={label} error={name === "gestante" && gestante === "sim" ? undefined : errorFor(name)}>
         <div className="relative">
           <select {...inputProps(name)} {...(value !== undefined ? { value } : { defaultValue: "" })} onChange={event => onChange?.(event.target.value)} className={fieldClass(name) + " appearance-none pr-12"}>
             <option value="">Selecione uma opção</option>
@@ -145,6 +147,11 @@ export function RegistrationForm({ categoria = "participante" }: { categoria?: "
           </select>
           <svg className="pointer-events-none absolute right-4 top-1/2 h-5 w-5 -translate-y-1/2 text-[#C79A4A]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>
         </div>
+        {name === "gestante" && sexo === "mulher" && gestante === "sim" && (
+          <div id={idFor("gestante") + "-error"} role="alert" className="mt-4 bg-[#B71C1C]/10 border border-[#B71C1C]/40 rounded-2xl p-4">
+            <p className="text-red-300 font-bold">{PREGNANCY_MESSAGE}</p>
+          </div>
+        )}
       </Field>
     );
   }
@@ -168,7 +175,7 @@ export function RegistrationForm({ categoria = "participante" }: { categoria?: "
           {mensagem && <div role={sucesso ? "status" : "alert"} className={"mb-6 rounded-2xl border bg-[#181818] p-4 font-medium " + (sucesso ? "border-[#C79A4A] text-[#C79A4A]" : "border-red-400 text-red-300")}>{mensagem}</div>}
           <form noValidate onSubmit={enviarFormulario} onChange={handleChange} className="rounded-[32px] border border-[#2A2A2A] bg-[#181818] p-5 sm:p-8">
             <input type="hidden" name="categoria" value={categoria} />
-            <input type="hidden" name="form_version" value="2" />
+            <input type="hidden" name="form_version" value="3" />
             <div className="absolute -left-[10000px]" aria-hidden="true"><label>Website<input name="website" type="text" tabIndex={-1} autoComplete="off" /></label></div>
             <p className="mb-8 text-sm text-gray-300">Os campos marcados com <span className="font-bold text-[#C79A4A]">*</span> são obrigatórios.</p>
             <fieldset disabled={carregando} className="space-y-8">
@@ -183,8 +190,17 @@ export function RegistrationForm({ categoria = "participante" }: { categoria?: "
                 {textField("cidade", "Cidade", { maxLength: 120, autoComplete: "address-level2" })}
                 {textField("data_nascimento", "Data de nascimento", { type: "date", value: dataNascimento, onChange: event => setDataNascimento(event.target.value) })}
                 {dataNascimento && idade >= 0 && <p className="text-sm text-gray-400">Idade identificada: <span className="font-bold text-[#C79A4A]">{idade} anos</span></p>}
-                {selectField("congrega", "Congrega em alguma igreja?", YES_NO, congrega, setCongrega)}
-                {congrega === "sim" && textField("igreja", "Qual igreja?", { maxLength: 160 })}
+                {selectField("congrega", "Congrega em alguma igreja?", YES_NO, congrega, value => { setCongrega(value); setIgreja(""); })}
+                {congrega === "sim" && <div className="space-y-4 rounded-2xl border border-[#C79A4A] bg-[#0F0F10] p-5">
+                  <h3 className="text-xl font-black text-[#C79A4A]">Autorização pastoral</h3>
+                  <p className="text-gray-300">Quem congrega em outra igreja precisa enviar a autorização assinada pelo pastor ou líder responsável. Membros da Igreja Evangélica Sal da Terra (IEST), responsável pelo retiro, estão dispensados.</p>
+                  {textField("igreja", "Qual igreja?", { maxLength: 160, value: igreja, onChange: event => setIgreja(event.target.value) })}
+                  {isHostChurch(igreja) ? <p role="status" className="font-medium text-[#C79A4A]">Igreja responsável pelo retiro identificada. Não é necessário enviar autorização pastoral.</p> : <>
+                    <p className="text-gray-300">Baixe o modelo e peça ao seu pastor ou líder que preencha e assine. Depois, envie o documento abaixo.</p>
+                    <a href="/modelo-autorizacao-pastoral.pdf" target="_blank" rel="noopener noreferrer" className="inline-block rounded-xl bg-[#C79A4A] px-5 py-3 font-black text-black">Baixar modelo de autorização pastoral</a>
+                    {fileField("autorizacao_pastoral", "Autorização pastoral assinada", true)}
+                  </>}
+                </div>}
                 {selectField("sexo", "Sexo", SEX_OPTIONS, sexo, value => { setSexo(value); setGestante(""); })}
                 {sexo === "mulher" && selectField("gestante", "Está grávida?", [{ value: "nao", label: "Não" }, { value: "sim", label: "Sim" }], gestante, setGestante)}
                 {ehMenor && <div className="space-y-4 rounded-2xl border border-[#C79A4A] bg-[#0F0F10] p-5">

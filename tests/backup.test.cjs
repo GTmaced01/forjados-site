@@ -11,3 +11,15 @@ test('falha em um anexo aborta o backup completo',async()=>{await assert.rejects
 test('caminho fora da pasta de anexos é rejeitado',async()=>{await assert.rejects(buildBackup({...manifest,files:[{...file,archive_path:'../arquivo'}]},async()=>new Uint8Array([1])),/inválido/)});
 test('anexo duplicado não produz um backup ambíguo',async()=>{await assert.rejects(buildBackup({...manifest,files:[file,file]},async()=>new Uint8Array([1])),/duplicado/)});
 test('backup vazio ainda gera ZIP válido',async()=>{const archive=await buildBackup({...manifest,registrations:[],files:[]},async()=>{throw new Error('não baixar')}),contents=unzipSync(new Uint8Array(await archive.arrayBuffer()));assert.deepEqual(JSON.parse(strFromU8(contents['inscricoes.json'])),[]);assert.equal(JSON.parse(strFromU8(contents['manifesto.json'])).attachment_count,0)});
+
+test('ZIP preserva autorização pastoral e autorização de menor como anexos distintos', async () => {
+  const files = [
+    { ...file, kind: 'pastoral', archive_path: 'anexos/' + id + '/pastoral.pdf' },
+    { ...file, kind: 'autorizacao', archive_path: 'anexos/' + id + '/autorizacao.pdf' },
+  ];
+  const original = new Uint8Array([37, 80, 68, 70, 45]);
+  const archive = await buildBackup({ ...manifest, files }, async () => original);
+  const contents = unzipSync(new Uint8Array(await archive.arrayBuffer()));
+  for (const f of files) assert.deepEqual(contents[f.archive_path], original);
+  assert.equal(JSON.parse(strFromU8(contents['manifesto.json'])).attachment_count, 2);
+});
