@@ -193,7 +193,6 @@ export function RegistrationForm({ categoria = "participante" }: { categoria?: "
                 {selectField("congrega", "Congrega em alguma igreja?", YES_NO, congrega, value => { setCongrega(value); setIgreja(""); })}
                 {congrega === "sim" && <div className="space-y-4 rounded-2xl border border-[#C79A4A] bg-[#0F0F10] p-5">
                   <h3 className="text-xl font-black text-[#C79A4A]">Autorização pastoral</h3>
-                  <p className="text-gray-300">Quem congrega em outra igreja precisa enviar a autorização assinada pelo pastor ou líder responsável. Membros da Igreja Evangélica Sal da Terra (IEST), responsável pelo retiro, estão dispensados.</p>
                   {textField("igreja", "Qual igreja?", { maxLength: 160, value: igreja, onChange: event => setIgreja(event.target.value) })}
                   {isHostChurch(igreja) ? <p role="status" className="font-medium text-[#C79A4A]">Igreja responsável pelo retiro identificada. Não é necessário enviar autorização pastoral.</p> : <>
                     <p className="text-gray-300">Baixe o modelo e peça ao seu pastor ou líder que preencha e assine. Depois, envie o documento abaixo.</p>
