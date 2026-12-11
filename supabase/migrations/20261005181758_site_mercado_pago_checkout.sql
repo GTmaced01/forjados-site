@@ -75,12 +75,12 @@ begin
   perform pg_advisory_xact_lock(hashtextextended(p_id::text,2));
   select * into existing from public.site_payment_orders where id=p_id for update;
   if found then
-    if existing.access_hash <> p_hash or existing.categoria <> p_category then raise exception 'CHECKOUT: Sess�o inv�lida.'; end if;
+    if existing.access_hash <> p_hash or existing.categoria <> p_category then raise exception 'CHECKOUT: Sessão inválida.'; end if;
     return;
   end if;
-  if p_category not in ('participante','equipe') or jsonb_typeof(p_people) <> 'array' then raise exception 'CHECKOUT: Categoria ou inscri��es inv�lidas.'; end if;
+  if p_category not in ('participante','equipe') or jsonb_typeof(p_people) <> 'array' then raise exception 'CHECKOUT: Categoria ou inscrições inválidas.'; end if;
   qty := jsonb_array_length(p_people);
-  if qty < 1 or qty > 20 or (select count(distinct value->>'cpf') from jsonb_array_elements(p_people)) <> qty then raise exception 'CHECKOUT: Selecione de 1 a 20 inscri��es diferentes.'; end if;
+  if qty < 1 or qty > 20 or (select count(distinct value->>'cpf') from jsonb_array_elements(p_people)) <> qty then raise exception 'CHECKOUT: Selecione de 1 a 20 inscrições diferentes.'; end if;
   -- Only unsubmitted sessions can expire locally. Submitted payments remain locked.
   with expired as (
     update public.site_payment_orders set status='expired',updated_at=now()
@@ -96,7 +96,7 @@ begin
   perform id from public.inscritos where id=any(ids) order by id for update;
   if exists(select 1 from public.inscritos where id=any(ids) and pagamento_status in ('pago','approved','cancelado')) or
      exists(select 1 from public.site_payment_order_items where inscrito_id=any(ids) and active) then
-    raise exception 'CHECKOUT: Uma inscri��o j� est� paga, cancelada ou tem um pagamento em andamento. Consulte o pagamento anterior ou fale com a organiza��o.';
+    raise exception 'CHECKOUT: Uma inscrição já está paga, cancelada ou tem um pagamento em andamento. Consulte o pagamento anterior ou fale com a organização.';
   end if;
   unit := case p_category when 'equipe' then 9000 else 18000 end;
   insert into public.site_payment_orders(id,access_hash,categoria,quantity,unit_cents,total_cents) values(p_id,p_hash,p_category,qty,unit,unit*qty);
@@ -109,12 +109,12 @@ language plpgsql security invoker set search_path = '' as $$
 declare o public.site_payment_orders%rowtype;
 begin
   select * into o from public.site_payment_orders where id=p_id for update;
-  if not found or o.access_hash<>p_hash then raise exception 'CHECKOUT: Sess�o inv�lida.'; end if;
+  if not found or o.access_hash<>p_hash then raise exception 'CHECKOUT: Sessão inválida.'; end if;
   if o.status='submitting' then return o.provider_request; end if;
   if o.status<>'prepared' then return null; end if;
-  if o.created_at<now()-interval '15 minutes' then raise exception 'CHECKOUT: Sess�o expirada. Inicie um novo pagamento.'; end if;
+  if o.created_at<now()-interval '15 minutes' then raise exception 'CHECKOUT: Sessão expirada. Inicie um novo pagamento.'; end if;
   if (p_request->>'transaction_amount')::numeric * 100 <> o.total_cents or p_request->>'external_reference'<>p_id::text or
-    (p_request->>'installments')::integer not between 1 and 3 then raise exception 'CHECKOUT: Valor ou parcelamento inv�lido.'; end if;
+    (p_request->>'installments')::integer not between 1 and 3 then raise exception 'CHECKOUT: Valor ou parcelamento inválido.'; end if;
   update public.site_payment_orders set status='submitting',provider_request=p_request,updated_at=now() where id=p_id;
   return p_request;
 end $$;
@@ -139,12 +139,12 @@ language plpgsql security invoker set search_path = '' as $$
 declare o public.site_payment_orders%rowtype;
 begin
   select * into o from public.site_payment_orders where id=p_id for update;
-  if not found then raise exception 'CHECKOUT: Pedido n�o encontrado.'; end if;
+  if not found then raise exception 'CHECKOUT: Pedido não encontrado.'; end if;
   if o.provider_id is not null and o.provider_id<>p_provider then raise exception 'CHECKOUT: Pagamento divergente.'; end if;
   if o.provider_updated_at is not null and p_updated < o.provider_updated_at then return; end if;
   if o.status in ('refunded','charged_back') and p_status not in ('refunded','charged_back') then return; end if;
   if o.status='approved' and p_status not in ('approved','refunded','charged_back') then return; end if;
-  if p_status not in ('pending','in_process','authorized','approved','rejected','cancelled','refunded','charged_back') then raise exception 'CHECKOUT: Status inv�lido.'; end if;
+  if p_status not in ('pending','in_process','authorized','approved','rejected','cancelled','refunded','charged_back') then raise exception 'CHECKOUT: Status inválido.'; end if;
   update public.site_payment_orders set provider_id=p_provider,status=p_status,provider_updated_at=p_updated,provider_request=null,
     pix_code=case when p_status='pending' then p_pix_code else null end,pix_qr=case when p_status='pending' then p_pix_qr else null end,updated_at=now() where id=p_id;
   update public.site_payment_order_items set active=p_status not in ('rejected','cancelled','refunded','charged_back') where order_id=p_id;

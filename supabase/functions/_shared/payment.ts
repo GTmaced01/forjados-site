@@ -46,13 +46,13 @@ export async function rpc(name: string, args: Record<string, unknown>) {
   if (error) {
     if (error.message.startsWith('CHECKOUT:')) throw new PaymentError(error.message.slice(9).trim(), 409);
     console.error('Payment database operation failed', name, error.code);
-    throw new PaymentError('Servi�o temporariamente indispon�vel. Tente novamente.', 503);
+    throw new PaymentError('Serviço temporariamente indisponível. Tente novamente.', 503);
   }
   return data;
 }
 export async function limit(req: Request) {
   const { data, error } = await db.from('site_runtime_secrets').select('secret_value').eq('secret_name', 'registration_webhook').maybeSingle();
-  if (error || !data?.secret_value) throw new PaymentError('Servi�o temporariamente indispon�vel.', 503);
+  if (error || !data?.secret_value) throw new PaymentError('Serviço temporariamente indisponível.', 503);
   const ip = req.headers.get('cf-connecting-ip') || req.headers.get('x-real-ip') || req.headers.get('x-forwarded-for')?.split(',')[0]?.trim() || 'unknown';
   const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(data.secret_value), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
   const signature = await crypto.subtle.sign('HMAC', key, new TextEncoder().encode(ip));
@@ -65,10 +65,10 @@ export type Order = {
   checkout_started_at: string | null; pix_code: string | null; pix_qr: string | null;
 };
 export async function authorized(id: unknown, token: unknown): Promise<Order> {
-  if (typeof id !== 'string' || !/^[a-f0-9-]{36}$/i.test(id) || typeof token !== 'string' || !/^[a-f0-9]{64}$/.test(token)) throw new PaymentError('Sess�o de pagamento inv�lida.', 401);
+  if (typeof id !== 'string' || !/^[a-f0-9-]{36}$/i.test(id) || typeof token !== 'string' || !/^[a-f0-9]{64}$/.test(token)) throw new PaymentError('Sessão de pagamento inválida.', 401);
   const { data, error } = await db.from('site_payment_orders').select('*').eq('id', id).maybeSingle();
-  if (error) throw new PaymentError('N�o foi poss�vel consultar o pagamento.', 503);
-  if (!data || !same(data.access_hash, await hash(token))) throw new PaymentError('Sess�o de pagamento inv�lida.', 401);
+  if (error) throw new PaymentError('Não foi possível consultar o pagamento.', 503);
+  if (!data || !same(data.access_hash, await hash(token))) throw new PaymentError('Sessão de pagamento inválida.', 401);
   return data;
 }
 export function summary(order: Order) {
@@ -87,40 +87,40 @@ let collector: number | null = null;
 export async function reconcile(payment: Record<string, unknown>) {
   const id = String(payment.id || '');
   const orderId = String(payment.external_reference || '');
-  if (!/^\d+$/.test(id) || !/^[a-f0-9-]{36}$/i.test(orderId)) throw new PaymentError('Pagamento n�o vinculado.', 404);
+  if (!/^\d+$/.test(id) || !/^[a-f0-9-]{36}$/i.test(orderId)) throw new PaymentError('Pagamento não vinculado.', 404);
   const { data: order, error } = await db.from('site_payment_orders').select('*').eq('id', orderId).maybeSingle();
-  if (error) throw new PaymentError('N�o foi poss�vel consultar o pedido.', 503);
-  if (!order) throw new PaymentError('Pagamento n�o vinculado.', 404);
+  if (error) throw new PaymentError('Não foi possível consultar o pedido.', 503);
+  if (!order) throw new PaymentError('Pagamento não vinculado.', 404);
   if (!collector) {
     const response = await mp('/users/me');
-    if (!response.ok) throw new PaymentError('N�o foi poss�vel verificar o recebedor.', 503);
+    if (!response.ok) throw new PaymentError('Não foi possível verificar o recebedor.', 503);
     collector = Number((await response.json()).id);
   }
   if (!collector || Number(payment.collector_id) !== collector || payment.currency_id !== 'BRL' ||
       Math.round(Number(payment.transaction_amount) * 100) !== order.total_cents ||
       payment.live_mode !== (mode === 'production') ||
       (order.provider_id && order.provider_id !== id && !['rejected','cancelled'].includes(String(payment.status)))) {
-    throw new PaymentError('Pagamento n�o corresponde ao pedido.', 409);
+    throw new PaymentError('Pagamento não corresponde ao pedido.', 409);
   }
   const accountMoney = payment.payment_method_id === 'account_money' && payment.payment_type_id === 'account_money';
   if (payment.payment_method_id !== 'pix' && !accountMoney && (payment.payment_type_id !== 'credit_card' ||
       !Number.isInteger(payment.installments) || Number(payment.installments) < 1 || Number(payment.installments) > 3)) {
-    throw new PaymentError('Forma de pagamento n�o permitida.', 409);
+    throw new PaymentError('Forma de pagamento não permitida.', 409);
   }
   const status = Number(payment.transaction_amount_refunded || 0) > 0 ? 'refunded' : String(payment.status || '');
   if (!['approved', 'pending', 'in_process', 'authorized', 'rejected', 'cancelled', 'refunded', 'charged_back'].includes(status)) throw new PaymentError('Status de pagamento desconhecido.', 503);
   const info = payment.point_of_interaction as { transaction_data?: { qr_code?: string; qr_code_base64?: string } } | undefined;
   const updated = String(payment.date_last_updated || payment.date_created || '');
-  if (!updated || !Number.isFinite(Date.parse(updated))) throw new PaymentError('Data do pagamento inv�lida.', 503);
+  if (!updated || !Number.isFinite(Date.parse(updated))) throw new PaymentError('Data do pagamento inválida.', 503);
   await rpc('site_payment_reconcile', { p_id: orderId, p_provider: id, p_status: status, p_updated: updated,
     p_pix_code: info?.transaction_data?.qr_code || null, p_pix_qr: info?.transaction_data?.qr_code_base64 || null });
   const { data: refreshed, error: refreshError } = await db.from('site_payment_orders').select('*').eq('id', orderId).single();
-  if (refreshError) throw new PaymentError('N�o foi poss�vel consultar o resultado.', 503);
+  if (refreshError) throw new PaymentError('Não foi possível consultar o resultado.', 503);
   return refreshed as Order;
 }
 export async function refresh(order: Order) {
   if (!order.provider_id) return order;
   const response = await mp(`/v1/payments/${order.provider_id}`);
-  if (!response.ok) throw new PaymentError('N�o foi poss�vel atualizar o pagamento agora.', 503);
+  if (!response.ok) throw new PaymentError('Não foi possível atualizar o pagamento agora.', 503);
   return reconcile(await response.json());
 }

@@ -8,9 +8,9 @@ language plpgsql security invoker set search_path = '' as $$
 declare o public.site_payment_orders%rowtype;
 begin
   select * into o from public.site_payment_orders where id=p_id for update;
-  if not found then raise exception 'CHECKOUT: Pedido n�o encontrado.'; end if;
+  if not found then raise exception 'CHECKOUT: Pedido não encontrado.'; end if;
   if p_status not in ('pending','in_process','authorized','approved','rejected','cancelled','refunded','charged_back') then
-    raise exception 'CHECKOUT: Status inv�lido.';
+    raise exception 'CHECKOUT: Status inválido.';
   end if;
   if o.checkout_started_at is not null and p_status in ('rejected','cancelled') then
     if o.provider_id is not null and o.provider_id<>p_provider then return; end if;

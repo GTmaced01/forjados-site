@@ -14,10 +14,10 @@ declare o public.site_payment_orders%rowtype;
 begin
   select * into o from public.site_payment_orders where id=p_id for update;
   if not found or o.access_hash<>p_hash or o.status<>'prepared' or o.provider_id is not null then
-    raise exception 'CHECKOUT: Pedido indispon�vel.';
+    raise exception 'CHECKOUT: Pedido indisponível.';
   end if;
   if o.checkout_started_at is null and o.created_at<now()-interval '15 minutes' then
-    raise exception 'CHECKOUT: Sess�o expirada. Inicie um novo pagamento.';
+    raise exception 'CHECKOUT: Sessão expirada. Inicie um novo pagamento.';
   end if;
   update public.site_payment_orders set checkout_started_at=coalesce(checkout_started_at,now()) where id=p_id;
 end $$;
@@ -35,12 +35,12 @@ begin
   perform pg_advisory_xact_lock(hashtextextended(p_id::text,2));
   select * into existing from public.site_payment_orders where id=p_id for update;
   if found then
-    if existing.access_hash <> p_hash or existing.categoria <> p_category then raise exception 'CHECKOUT: Sess�o inv�lida.'; end if;
+    if existing.access_hash <> p_hash or existing.categoria <> p_category then raise exception 'CHECKOUT: Sessão inválida.'; end if;
     return;
   end if;
-  if p_category not in ('participante','equipe') or jsonb_typeof(p_people) <> 'array' then raise exception 'CHECKOUT: Categoria ou inscri��es inv�lidas.'; end if;
+  if p_category not in ('participante','equipe') or jsonb_typeof(p_people) <> 'array' then raise exception 'CHECKOUT: Categoria ou inscrições inválidas.'; end if;
   qty := jsonb_array_length(p_people);
-  if qty < 1 or qty > 20 or (select count(distinct value->>'cpf') from jsonb_array_elements(p_people)) <> qty then raise exception 'CHECKOUT: Selecione de 1 a 20 inscri��es diferentes.'; end if;
+  if qty < 1 or qty > 20 or (select count(distinct value->>'cpf') from jsonb_array_elements(p_people)) <> qty then raise exception 'CHECKOUT: Selecione de 1 a 20 inscrições diferentes.'; end if;
   -- An issued preference must never be released merely because 15 minutes passed.
   with expired as (
     update public.site_payment_orders set status='expired',updated_at=now()
@@ -55,7 +55,7 @@ begin
   perform id from public.inscritos where id=any(ids) order by id for update;
   if exists(select 1 from public.inscritos where id=any(ids) and pagamento_status in ('pago','approved','cancelado')) or
      exists(select 1 from public.site_payment_order_items where inscrito_id=any(ids) and active) then
-    raise exception 'CHECKOUT: Uma inscri��o j� est� paga, cancelada ou tem um pagamento em andamento. Consulte o pagamento anterior ou fale com a organiza��o.';
+    raise exception 'CHECKOUT: Uma inscrição já está paga, cancelada ou tem um pagamento em andamento. Consulte o pagamento anterior ou fale com a organização.';
   end if;
   unit := case p_category when 'equipe' then 9000 else 18000 end;
   insert into public.site_payment_orders(id,access_hash,categoria,quantity,unit_cents,total_cents) values(p_id,p_hash,p_category,qty,unit,unit*qty);
@@ -68,7 +68,7 @@ language plpgsql security invoker set search_path = '' as $$
 begin
   update public.site_payment_orders set status='expired',updated_at=now()
     where id=p_id and access_hash=p_hash and status='prepared' and checkout_started_at is null;
-  if not found then raise exception 'CHECKOUT: Este checkout j� foi aberto. Consulte o pagamento antes de alterar inscri��es.'; end if;
+  if not found then raise exception 'CHECKOUT: Este checkout já foi aberto. Consulte o pagamento antes de alterar inscrições.'; end if;
   update public.site_payment_order_items set active=false where order_id=p_id;
 end $$;
 

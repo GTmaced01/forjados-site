@@ -1,41 +1,41 @@
 # Acessos do FORJADOS Site
 
-Endere�o p�blico principal: https://forjados-site-theta.vercel.app
+Endereço público principal: https://forjados-site-theta.vercel.app
 
 | Caminho | Uso | Acesso |
 | --- | --- | --- |
-| / | P�gina inicial | P�blico |
-| /inscricao | Formul�rio de inscri��o | P�blico; reescrito internamente para /inscricao-segura |
-| /inscricao-segura | Mesmo formul�rio de inscri��o | P�blico |
-| /admin | Painel administrativo | Login; dados protegidos por autoriza��o no banco |
-| /admin/redefinir-senha | Redefini��o de senha administrativa | Requer sess�o ou link de recupera��o v�lido |
-| /termo-de-ciencia | Termo de participa��o | P�blico |
-| /politica-de-privacidade | Pol�tica de privacidade | P�blico |
-| /modelo-autorizacao-menor.pdf | Modelo de autoriza��o do respons�vel | PDF p�blico |
+| / | Página inicial | Público |
+| /inscricao | Formulário de inscrição | Público; reescrito internamente para /inscricao-segura |
+| /inscricao-segura | Mesmo formulário de inscrição | Público |
+| /admin | Painel administrativo | Login; dados protegidos por autorização no banco |
+| /admin/redefinir-senha | Redefinição de senha administrativa | Requer sessão ou link de recuperação válido |
+| /termo-de-ciencia | Termo de participação | Público |
+| /politica-de-privacidade | Política de privacidade | Público |
+| /modelo-autorizacao-menor.pdf | Modelo de autorização do responsável | PDF público |
 
-A p�gina inicial tamb�m possui as �ncoras /#inicio, /#sobre e /#informacoes.
+A página inicial também possui as âncoras /#inicio, /#sobre e /#informacoes.
 
-N�o existe p�gina exclusiva de inscri��o da equipe no c�digo atual. A coluna categoria no banco n�o cria uma p�gina nem torna um par�metro de URL funcional.
+Não existe página exclusiva de inscrição da equipe no código atual. A coluna categoria no banco não cria uma página nem torna um parâmetro de URL funcional.
 
-## Endere�os da Vercel
+## Endereços da Vercel
 
-- https://forjados-site-theta.vercel.app - endere�o p�blico configurado no projeto atual.
-- https://forjados-site-medeiros-dev1.vercel.app - alias t�cnico da produ��o.
-- https://forjados-site-git-main-medeiros-dev1.vercel.app - alias t�cnico da branch main.
-- As duas URLs t�cnicas t�m redirecionamento para o endere�o p�blico no Next.js. A prote��o de acesso da Vercel pode exigir autentica��o antes desse redirecionamento.
-- URLs com identificadores de deployment s�o tempor�rias e n�o devem ser divulgadas como endere�o permanente.
+- https://forjados-site-theta.vercel.app — endereço público configurado no projeto atual.
+- https://forjados-site-medeiros-dev1.vercel.app — alias técnico da produção.
+- https://forjados-site-git-main-medeiros-dev1.vercel.app — alias técnico da branch main.
+- As duas URLs técnicas têm redirecionamento para o endereço público no Next.js. A proteção de acesso da Vercel pode exigir autenticação antes desse redirecionamento.
+- URLs com identificadores de deployment são temporárias e não devem ser divulgadas como endereço permanente.
 
-O endere�o https://forjados-site.vercel.app responde com uma vers�o antiga, mas n�o foi encontrado entre os projetos/dom�nios acess�veis na conta MedeirosDev. Seu redirecionamento precisa ser feito na conta/projeto que o possui. Uma altera��o neste reposit�rio n�o atualiza aquele projeto.
+O endereço https://forjados-site.vercel.app responde com uma versão antiga, mas não foi encontrado entre os projetos/domínios acessíveis na conta MedeirosDev. Seu redirecionamento precisa ser feito na conta/projeto que o possui. Uma alteração neste repositório não atualiza aquele projeto.
 
-## Servi�os t�cnicos
+## Serviços técnicos
 
 Base: https://oxdskhrbfslrjakutoye.supabase.co/functions/v1
 
-| Fun��o | Uso |
+| Função | Uso |
 | --- | --- |
-| submit-registration | POST multipart para envio da inscri��o; valida campos, arquivos e limite de tentativas |
-| registration-file | GET de documento privado mediante token v�lido; URLs com token devem ser tratadas como confidenciais |
+| submit-registration | POST multipart para envio da inscrição; valida campos, arquivos e limite de tentativas |
+| registration-file | GET de documento privado mediante token válido; URLs com token devem ser tratadas como confidenciais |
 | site-payment | Checkout desativado; retorna HTTP 410 |
-| mercado-pago-webhook | Recep��o de notifica��es assinadas do provedor legado; preservado para concilia��o |
+| mercado-pago-webhook | Recepção de notificações assinadas do provedor legado; preservado para conciliação |
 
-Esses servi�os n�o s�o p�ginas de navega��o. A presen�a do webhook de pagamento n�o significa que o checkout esteja habilitado.
+Esses serviços não são páginas de navegação. A presença do webhook de pagamento não significa que o checkout esteja habilitado.

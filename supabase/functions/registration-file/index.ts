@@ -59,18 +59,18 @@ Deno.serve(async (request) => {
   }
 
   if (request.method !== 'GET') {
-    return errorResponse(request, 'M�todo n�o permitido.', 405);
+    return errorResponse(request, 'Método não permitido.', 405);
   }
 
   if (!SUPABASE_URL || !SUPABASE_SERVICE_ROLE_KEY) {
-    return errorResponse(request, 'Servi�o indispon�vel.', 500);
+    return errorResponse(request, 'Serviço indisponível.', 500);
   }
 
   const url = new URL(request.url);
   const token = (url.searchParams.get('token') || '').trim();
 
   if (!/^[A-Za-z0-9_-]{40,160}$/.test(token)) {
-    return errorResponse(request, 'Arquivo n�o encontrado.', 404);
+    return errorResponse(request, 'Arquivo não encontrado.', 404);
   }
 
   const { data: access, error: accessError } = await supabase
@@ -81,15 +81,15 @@ Deno.serve(async (request) => {
 
   if (accessError) {
     console.error('Falha ao consultar token de arquivo:', accessError.message);
-    return errorResponse(request, 'Servi�o indispon�vel.', 500);
+    return errorResponse(request, 'Serviço indisponível.', 500);
   }
 
   if (!access || access.revoked_at) {
-    return errorResponse(request, 'Arquivo n�o encontrado.', 404);
+    return errorResponse(request, 'Arquivo não encontrado.', 404);
   }
 
   if (!['fotos', 'comprovantes', 'autorizacoes'].includes(access.bucket_id)) {
-    return errorResponse(request, 'Arquivo n�o encontrado.', 404);
+    return errorResponse(request, 'Arquivo não encontrado.', 404);
   }
 
   const { data: file, error: downloadError } = await supabase.storage
@@ -98,7 +98,7 @@ Deno.serve(async (request) => {
 
   if (downloadError || !file) {
     if (downloadError) console.error('Falha ao baixar arquivo privado:', downloadError.message);
-    return errorResponse(request, 'Arquivo n�o encontrado.', 404);
+    return errorResponse(request, 'Arquivo não encontrado.', 404);
   }
 
   const contentType = file.type || 'application/octet-stream';
