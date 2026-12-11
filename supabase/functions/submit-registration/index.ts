@@ -59,6 +59,15 @@ function cleanText(value: FormDataEntryValue | null, maxLength: number, required
   return text;
 }
 
+class FieldError extends Error {
+  constructor(public field: string, message: string) { super(message); }
+}
+
+function readText(form: FormData, name: string, maxLength: number, required = false) {
+  try { return cleanText(form.get(name), maxLength, required); }
+  catch (error) { throw new FieldError(name, error instanceof Error ? error.message : 'Confira este campo.'); }
+}
+
 function boolField(form: FormData, name: string) {
   const value = String(form.get(name) ?? '').toLowerCase();
   return ['true', '1', 'sim', 'on', 'yes'].includes(value);
@@ -276,49 +285,55 @@ Deno.serve(async (request) => {
     const form = await request.formData();
 
     // Honeypot for simple automated submissions.
-    if (cleanText(form.get('website'), 200, false)) {
+    if (readText(form, 'website', 200, false)) {
       return jsonResponse(request, { ok: true });
     }
 
-    const categoria = cleanText(form.get('categoria'), 20) || 'participante';
+    const categoria = readText(form, 'categoria', 20) || 'participante';
     if (!['participante', 'equipe'].includes(categoria)) throw new Error('Informe uma categoria válida.');
 
-    const nome = cleanText(form.get('nome'), 160, true);
-    const cpfInput = cleanText(form.get('cpf'), 20, true);
-    const telefone = cleanText(form.get('telefone'), 40, true);
-    const email = cleanText(form.get('email'), 254, true).toLowerCase();
-    const endereco = cleanText(form.get('endereco'), 240, true);
-    const cidade = cleanText(form.get('cidade'), 120, true);
-    const dataNascimento = cleanText(form.get('data_nascimento'), 10, true);
-    const congrega = cleanText(form.get('congrega'), 10, true);
-    const igrejaInput = cleanText(form.get('igreja'), 160, false);
-    const gestante = cleanText(form.get('gestante'), 10, true);
-    const camisa = cleanText(form.get('camisa'), 8, true);
-    const alergias = cleanText(form.get('alergias'), 1000, true);
-    const medicamentos = cleanText(form.get('medicamentos'), 1000, true);
-    const condicaoSaude = cleanText(form.get('condicao_saude'), 1500, true);
-    const restricaoAlimentar = cleanText(form.get('restricao_alimentar'), 1000, true);
-    const contatoNome = cleanText(form.get('contato_emergencia_nome'), 160, true);
-    const contatoTelefone = cleanText(form.get('contato_emergencia_telefone'), 40, true);
+    const nome = readText(form, 'nome', 160, true);
+    const cpfInput = readText(form, 'cpf', 20, true);
+    const telefone = readText(form, 'telefone', 40, true);
+    const email = readText(form, 'email', 254, true).toLowerCase();
+    const endereco = readText(form, 'endereco', 240, true);
+    const cidade = readText(form, 'cidade', 120, true);
+    const dataNascimento = readText(form, 'data_nascimento', 10, true);
+    const congrega = readText(form, 'congrega', 10, true);
+    const igrejaInput = readText(form, 'igreja', 160, false);
+    const sexo = readText(form, 'sexo', 30, form.get('form_version') === '2') || null;
+    if (sexo && !['homem', 'mulher', 'prefiro_nao_responder'].includes(sexo)) {
+      throw new FieldError('sexo', 'Selecione Homem, Mulher ou Prefiro não responder.');
+    }
+    // Older cached forms did not ask about sex. Preserve their original validation.
+    const perguntaGravidez = sexo === 'mulher' || sexo === null;
+    const gestante = perguntaGravidez ? readText(form, 'gestante', 10, true) : null;
+    const camisa = readText(form, 'camisa', 8, true);
+    const alergias = readText(form, 'alergias', 1000, true);
+    const medicamentos = readText(form, 'medicamentos', 1000, true);
+    const condicaoSaude = readText(form, 'condicao_saude', 1500, true);
+    const restricaoAlimentar = readText(form, 'restricao_alimentar', 1000, true);
+    const contatoNome = readText(form, 'contato_emergencia_nome', 160, true);
+    const contatoTelefone = readText(form, 'contato_emergencia_telefone', 40, true);
 
-    if (!validCpf(cpfInput)) throw new Error('Informe um CPF válido.');
-    if (!validEmail(email)) throw new Error('Informe um e-mail válido.');
-    if (!['sim', 'nao'].includes(congrega)) throw new Error('Informe se congrega em alguma igreja.');
-    if (congrega === 'sim' && !igrejaInput) throw new Error('Informe qual igreja você congrega.');
-    if (gestante !== 'nao') throw new Error('A inscrição não pode ser concluída para participante gestante.');
+    if (!validCpf(cpfInput)) throw new FieldError('cpf', 'Informe um CPF válido.');
+    if (!validEmail(email)) throw new FieldError('email', 'Informe um e-mail válido.');
+    if (!['sim', 'nao'].includes(congrega)) throw new FieldError('congrega', 'Informe se congrega em alguma igreja.');
+    if (congrega === 'sim' && !igrejaInput) throw new FieldError('igreja', 'Informe qual igreja você congrega.');
+    if (perguntaGravidez && !['sim', 'nao'].includes(gestante || '')) throw new FieldError('gestante', 'Informe se está grávida.');
+    if (gestante === 'sim') throw new FieldError('gestante', 'A inscrição não pode ser concluída para participante gestante.');
     if (!['PP', 'P', 'M', 'G', 'GG', 'XG', 'EXG'].includes(camisa)) {
-      throw new Error('Tamanho de camisa inválido.');
+      throw new FieldError('camisa', 'Tamanho de camisa inválido.');
     }
 
     const age = calculateAge(dataNascimento);
-    if (age < 0 || age > 120) throw new Error('Informe uma data de nascimento válida.');
+    if (age < 0 || age > 120) throw new FieldError('data_nascimento', 'Informe uma data de nascimento válida.');
 
     const aceitouTermo = boolField(form, 'aceitou_termo');
     const aceitouPolitica = boolField(form, 'aceitou_politica');
     const autorizaUsoImagem = boolField(form, 'autoriza_uso_imagem');
-    if (!aceitouTermo || !aceitouPolitica) {
-      throw new Error('É necessário aceitar o Termo de Participação e a Política de Privacidade.');
-    }
+    if (!aceitouTermo) throw new FieldError('aceitou_termo', 'É necessário aceitar o Termo de Participação.');
+    if (!aceitouPolitica) throw new FieldError('aceitou_politica', 'É necessário aceitar a Política de Privacidade.');
 
     const cpf = formatCpf(cpfInput);
 
@@ -328,7 +343,7 @@ Deno.serve(async (request) => {
       .eq('cpf', cpf)
       .limit(1);
     if (cpfError) throw new Error('Não foi possível validar a inscrição.');
-    if (cpfExisting && cpfExisting.length > 0) throw new Error('Já existe uma inscrição para este CPF.');
+    if (cpfExisting && cpfExisting.length > 0) throw new FieldError('cpf', 'Já existe uma inscrição para este CPF.');
 
     const { data: emailExisting, error: emailError } = await supabase
       .from('inscritos')
@@ -336,30 +351,30 @@ Deno.serve(async (request) => {
       .ilike('email', email)
       .limit(1);
     if (emailError) throw new Error('Não foi possível validar a inscrição.');
-    if (emailExisting && emailExisting.length > 0) throw new Error('Já existe uma inscrição para este e-mail.');
+    if (emailExisting && emailExisting.length > 0) throw new FieldError('email', 'Já existe uma inscrição para este e-mail.');
 
     const foto = form.get('foto');
     const comprovante = form.get('comprovante');
     const autorizacao = form.get('autorizacao_menor');
-    if (!(foto instanceof File)) throw new Error('A foto de rosto é obrigatória.');
+    if (!(foto instanceof File)) throw new FieldError('foto', 'A foto de rosto é obrigatória.');
     // Accept receipts from older clients, but registration no longer requires payment.
     const comprovanteFile = comprovante instanceof File && comprovante.size > 0 ? comprovante : null;
 
     const fotoType = await detectFile(foto, false);
     const comprovanteType = comprovanteFile ? await detectFile(comprovanteFile, true) : null;
-    if (!fotoType) throw new Error('Foto inválida. Use JPG, PNG ou WebP com até 5 MB.');
-    if (comprovanteFile && !comprovanteType) throw new Error('Comprovante inválido. Use imagem ou PDF com até 5 MB.');
+    if (!fotoType) throw new FieldError('foto', 'Foto inválida. Use JPG, PNG ou WebP com até 5 MB.');
+    if (comprovanteFile && !comprovanteType) throw new FieldError('comprovante', 'Comprovante inválido. Use imagem ou PDF com até 5 MB.');
 
     let autorizacaoFile: File | null = null;
     let autorizacaoType: DetectedFile | null = null;
     if (age < 18) {
       if (!(autorizacao instanceof File)) {
-        throw new Error('A autorização assinada é obrigatória para menor de idade.');
+        throw new FieldError('autorizacao_menor', 'A autorização assinada é obrigatória para menor de idade.');
       }
       autorizacaoFile = autorizacao;
       autorizacaoType = await detectFile(autorizacaoFile, true);
       if (!autorizacaoType) {
-        throw new Error('Autorização inválida. Use imagem ou PDF com até 5 MB.');
+        throw new FieldError('autorizacao_menor', 'Autorização inválida. Use imagem ou PDF com até 5 MB.');
       }
     }
 
@@ -388,6 +403,7 @@ Deno.serve(async (request) => {
       data_nascimento: dataNascimento,
       idade: String(age),
       igreja: congrega === 'sim' ? igrejaInput : 'Não congrega',
+      sexo,
       gestante,
       camisa,
       alergias,
@@ -453,7 +469,7 @@ Deno.serve(async (request) => {
     console.error('Falha na inscrição:', message);
     await cleanup(uploaded, registrationId || undefined);
 
-    const clientError = [
+    const clientError = error instanceof FieldError || [
       'Informe ',
       'É necessário ',
       'Já existe ',
@@ -472,7 +488,8 @@ Deno.serve(async (request) => {
 
     return jsonResponse(
       request,
-      { ok: false, error: clientError ? message : 'Não foi possível concluir a inscrição. Tente novamente.' },
+      { ok: false, error: clientError ? message : 'Não foi possível concluir a inscrição. Tente novamente.',
+        ...(error instanceof FieldError ? { field_errors: { [error.field]: message } } : {}) },
       clientError ? 400 : 500
     );
   }

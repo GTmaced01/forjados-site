@@ -1,421 +1,229 @@
 "use client";
 
 import { useState } from "react";
+import type { InputHTMLAttributes, ReactNode } from "react";
+import SiteFooter from "../../_components/SiteFooter";
+import { calcularIdade, prepareRegistration, SEX_OPTIONS, validateRegistration } from "../../lib/registration-validation";
+import type { FieldErrors } from "../../lib/registration-validation";
 
-const MAX_FILE_SIZE = 5 * 1024 * 1024;
 const SUBMIT_URL = `${process.env.NEXT_PUBLIC_SUPABASE_URL}/functions/v1/submit-registration`;
+const PREGNANCY_MESSAGE = "Conforme o Termo de Ciência, mulheres grávidas não poderão participar do Projeto FORJADOS.";
+type Choice = { value: string; label: string };
+const YES_NO = [{ value: "sim", label: "Sim" }, { value: "nao", label: "Não" }];
 
-type CheckboxProps = {
-  name: string;
-  checked: boolean;
-  onChange: (value: boolean) => void;
-  children: React.ReactNode;
-  obrigatorio?: boolean;
-};
-
-function somenteNumeros(valor: string) {
-  return valor.replace(/\D/g, "");
-}
-
-function formatarCPF(valor: string) {
-  const cpf = somenteNumeros(valor).slice(0, 11);
-  return cpf
+function formatarCPF(value: string) {
+  return value.replace(/\D/g, "").slice(0, 11)
     .replace(/^(\d{3})(\d)/, "$1.$2")
     .replace(/^(\d{3})\.(\d{3})(\d)/, "$1.$2.$3")
     .replace(/\.(\d{3})(\d)/, ".$1-$2");
 }
-
-function calcularIdade(data: string) {
-  if (!data) return 0;
-  const nascimento = new Date(`${data}T00:00:00`);
-  if (Number.isNaN(nascimento.getTime())) return 0;
-  const hoje = new Date();
-  let idade = hoje.getFullYear() - nascimento.getFullYear();
-  if (
-    hoje.getMonth() < nascimento.getMonth() ||
-    (hoje.getMonth() === nascimento.getMonth() && hoje.getDate() < nascimento.getDate())
-  ) {
-    idade -= 1;
-  }
-  return idade;
-}
-
-function validarArquivo(file: File | null, label: string) {
-  if (!file || file.size === 0) throw new Error(`${label} é obrigatório.`);
-  if (file.size > MAX_FILE_SIZE) throw new Error(`${label} deve ter no máximo 5 MB.`);
-}
-
-function CheckboxTermo({
-  name,
-  checked,
-  onChange,
-  children,
-  obrigatorio = false,
-}: CheckboxProps) {
+function Field({ id, label, required = true, error, hint, children }: {
+  id: string; label: string; required?: boolean; error?: string; hint?: ReactNode; children: ReactNode;
+}) {
   return (
-    <label className="flex items-start gap-4 cursor-pointer bg-[#111111] border border-[#2A2A2A] rounded-2xl p-4">
-      <input
-        name={name}
-        type="checkbox"
-        value="true"
-        checked={checked}
-        onChange={(event) => onChange(event.target.checked)}
-        required={obrigatorio}
-        className="mt-1 w-5 h-5 accent-[#C79A4A] shrink-0"
-      />
-      <span className="text-gray-400 text-sm leading-relaxed">
-        {children}
-        {obrigatorio && <span className="text-[#C79A4A] font-bold"> *</span>}
-      </span>
-    </label>
+    <div>
+      <label htmlFor={id} className="mb-2 block font-medium text-gray-300">
+        {label}{required && <span className="ml-1 font-bold text-[#C79A4A]" aria-hidden="true">*</span>}
+      </label>
+      {children}
+      {hint && <p id={id + "-hint"} className="mt-2 text-sm text-gray-400">{hint}</p>}
+      {error && <p id={id + "-error"} className="mt-2 text-sm font-medium text-red-300">{error}</p>}
+    </div>
   );
 }
-
+function CheckboxTermo({ id, name, checked, onChange, children, required = false, error }: {
+  id: string; name: string; checked: boolean; onChange: (value: boolean) => void; children: ReactNode; required?: boolean; error?: string;
+}) {
+  return (
+    <div>
+      <label htmlFor={id} className={`flex cursor-pointer items-start gap-4 rounded-2xl border bg-[#111111] p-4 ${error ? "border-red-400" : "border-[#2A2A2A]"}`}>
+        <input id={id} name={name} type="checkbox" value="true" checked={checked} required={required}
+          onChange={event => onChange(event.target.checked)} aria-invalid={Boolean(error)} aria-describedby={error ? id + "-error" : undefined}
+          className="mt-1 h-5 w-5 shrink-0 accent-[#C79A4A]" />
+        <span className="text-sm leading-relaxed text-gray-300">
+          {children}{required && <span className="ml-1 font-bold text-[#C79A4A]" aria-hidden="true">*</span>}
+        </span>
+      </label>
+      {error && <p id={id + "-error"} className="mt-2 text-sm font-medium text-red-300">{error}</p>}
+    </div>
+  );
+}
 export function RegistrationForm({ categoria = "participante" }: { categoria?: "participante" | "equipe" }) {
   const [carregando, setCarregando] = useState(false);
   const [mensagem, setMensagem] = useState("");
+  const [sucesso, setSucesso] = useState(false);
+  const [errors, setErrors] = useState<FieldErrors>({});
+  const [tentouEnviar, setTentouEnviar] = useState(false);
   const [cpf, setCpf] = useState("");
   const [dataNascimento, setDataNascimento] = useState("");
   const [congrega, setCongrega] = useState("");
+  const [sexo, setSexo] = useState("");
   const [gestante, setGestante] = useState("");
   const [aceitouTermo, setAceitouTermo] = useState(false);
   const [aceitouPolitica, setAceitouPolitica] = useState(false);
   const [autorizaUsoImagem, setAutorizaUsoImagem] = useState(false);
-
   const idade = calcularIdade(dataNascimento);
   const ehMenor = Boolean(dataNascimento && idade >= 0 && idade < 18);
-
+  const idFor = (name: string) => "inscricao-" + categoria + "-" + name;
+  const errorFor = (name: string) => errors[name] || (name === "gestante" && sexo === "mulher" && gestante === "sim" ? PREGNANCY_MESSAGE : undefined);
+  const inputProps = (name: string, hint = false) => ({
+    id: idFor(name), name, required: true, "aria-invalid": Boolean(errorFor(name)),
+    "aria-describedby": [hint ? idFor(name) + "-hint" : "", errorFor(name) ? idFor(name) + "-error" : ""].filter(Boolean).join(" ") || undefined,
+  });
+  const base = "w-full rounded-2xl border bg-[#0F0F10] px-5 py-4 text-white outline-none transition-colors focus:border-[#C79A4A]";
+  const fieldClass = (name: string) => base + (errorFor(name) ? " border-red-400" : " border-[#2A2A2A]");
+  function focusFirstError(form: HTMLFormElement, fields: FieldErrors) {
+    const first = Object.keys(fields)[0];
+    requestAnimationFrame(() => {
+      const control = form.elements.namedItem(first);
+      if (control instanceof HTMLElement) {
+        control.focus({ preventScroll: true });
+        control.scrollIntoView?.({ behavior: window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "center" });
+      }
+    });
+  }
+  function handleChange(event: React.ChangeEvent<HTMLFormElement>) {
+    setMensagem("");
+    if (!tentouEnviar) return;
+    const name = event.target.getAttribute("name") || "";
+    const next = validateRegistration(new FormData(event.currentTarget));
+    const affected = name === "sexo" ? ["sexo", "gestante"] : name === "congrega" ? ["congrega", "igreja"] :
+      name === "data_nascimento" ? ["data_nascimento", "autorizacao_menor"] : [name];
+    setErrors(previous => {
+      const result = { ...previous };
+      for (const key of affected) { delete result[key]; if (next[key]) result[key] = next[key]; }
+      return result;
+    });
+  }
   async function enviarFormulario(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    setMensagem("");
-
-    if (!SUBMIT_URL || SUBMIT_URL.startsWith("undefined")) {
-      setMensagem("Serviço de inscrição indisponível. Tente novamente mais tarde.");
-      return;
-    }
-
-    if (gestante === "sim") {
-      setMensagem(
-        "Mulheres grávidas não poderão participar do Projeto FORJADOS conforme o Termo de Ciência."
-      );
-      return;
-    }
-
-    if (!aceitouTermo || !aceitouPolitica) {
-      setMensagem("Aceite o Termo de Participação e a Política de Privacidade para continuar.");
-      return;
-    }
-
     const form = event.currentTarget;
-    const dados = new FormData(form);
-    dados.set("categoria", categoria);
-
-    try {
-      validarArquivo(dados.get("foto") as File, "A foto de rosto");
-      if (ehMenor) {
-        validarArquivo(dados.get("autorizacao_menor") as File, "A autorização do responsável");
-      }
-
-      setCarregando(true);
-
-      const response = await fetch(SUBMIT_URL, {
-        method: "POST",
-        body: dados,
-        headers: {
-          Accept: "application/json",
-        },
-      });
-
-      const payload = (await response.json().catch(() => null)) as
-        | { ok?: boolean; error?: string }
-        | null;
-
-      if (!response.ok || !payload?.ok) {
-        throw new Error(payload?.error || "Não foi possível concluir a inscrição.");
-      }
-
-      form.reset();
-      setCpf("");
-      setDataNascimento("");
-      setCongrega("");
-      setGestante("");
-      setAceitouTermo(false);
-      setAceitouPolitica(false);
-      setAutorizaUsoImagem(false);
-      setMensagem(categoria === "equipe"
-        ? "Inscrição na equipe enviada com sucesso! Seus dados foram recebidos com segurança."
-        : "Inscrição enviada com sucesso! Seus dados foram recebidos com segurança.");
-      window.scrollTo({ top: 0, behavior: "smooth" });
-    } catch (error) {
-      const texto = error instanceof Error ? error.message : "Erro inesperado ao enviar inscrição.";
-      setMensagem(texto);
-    } finally {
-      setCarregando(false);
+    setSucesso(false);
+    setMensagem("");
+    setTentouEnviar(true);
+    const dados = prepareRegistration(new FormData(form), categoria);
+    const invalid = validateRegistration(dados);
+    setErrors(invalid);
+    if (Object.keys(invalid).length) {
+      setMensagem("Revise os campos destacados abaixo para finalizar sua inscrição.");
+      focusFirstError(form, invalid);
+      return;
     }
+    if (SUBMIT_URL.startsWith("undefined")) { setMensagem("Serviço de inscrição indisponível. Tente novamente mais tarde."); return; }
+    setCarregando(true);
+    try {
+      const response = await fetch(SUBMIT_URL, { method: "POST", body: dados, headers: { Accept: "application/json" } });
+      const payload = await response.json().catch(() => null) as { ok?: boolean; error?: string; field_errors?: FieldErrors } | null;
+      if (!response.ok || !payload?.ok) {
+        if (payload?.field_errors) {
+          setErrors(payload.field_errors);
+          focusFirstError(form, payload.field_errors);
+        }
+        setMensagem(payload?.error || "Não foi possível concluir a inscrição. Tente novamente.");
+        return;
+      }
+      form.reset();
+      setCpf(""); setDataNascimento(""); setCongrega(""); setSexo(""); setGestante("");
+      setAceitouTermo(false); setAceitouPolitica(false); setAutorizaUsoImagem(false);
+      setErrors({}); setTentouEnviar(false); setSucesso(true);
+      setMensagem(categoria === "equipe" ? "Inscrição na equipe enviada com sucesso! Seus dados foram recebidos com segurança." : "Inscrição enviada com sucesso! Seus dados foram recebidos com segurança.");
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    } catch {
+      setMensagem("Não foi possível enviar a inscrição. Confira sua conexão e tente novamente.");
+    } finally { setCarregando(false); }
   }
-
-  const campo =
-    "w-full bg-[#0F0F10] border border-[#2A2A2A] rounded-2xl px-5 py-4 outline-none focus:border-[#C79A4A]";
-  const arquivo =
-    "w-full bg-[#0F0F10] border border-dashed border-[#C79A4A] rounded-2xl px-5 py-4 outline-none text-gray-300";
-
-  return (
-    <main className="min-h-screen bg-[#0F0F10] text-white px-6 py-20">
-      <section className="max-w-3xl mx-auto">
-        <div className="mb-12">
-          <div className="text-left mb-6">
-            <span className="inline-block border border-[#C79A4A] text-[#C79A4A] px-4 py-2 rounded-full uppercase tracking-widest text-sm">
-              {categoria === "equipe" ? "FICHA DE INSCRIÇÃO · EQUIPE" : "FICHA DE INSCRIÇÃO"}
-            </span>
-          </div>
-          <div className="text-center">
-            <img
-              src="/logo-forjados.png"
-              alt="Logo FORJADOS"
-              className="mx-auto w-full max-w-[320px] mb-6"
-            />
-            <p className="text-gray-400 text-lg">
-              {categoria === "equipe"
-                ? "Preencha seus dados para se inscrever na equipe FORJADOS."
-                : "Preencha seus dados para garantir sua inscrição."}
-            </p>
-            <p className="text-gray-600 text-sm mt-2">
-              Os documentos enviados são protegidos e não ficam disponíveis publicamente.
-            </p>
-          </div>
+  function textField(name: string, label: string, attributes: InputHTMLAttributes<HTMLInputElement> = {}) {
+    return <Field id={idFor(name)} label={label} error={errorFor(name)}><input {...inputProps(name)} type="text" {...attributes} className={fieldClass(name)} /></Field>;
+  }
+  function selectField(name: string, label: string, choices: readonly Choice[], value?: string, onChange?: (value: string) => void) {
+    return (
+      <Field id={idFor(name)} label={label} error={errorFor(name)}>
+        <div className="relative">
+          <select {...inputProps(name)} {...(value !== undefined ? { value } : { defaultValue: "" })} onChange={event => onChange?.(event.target.value)} className={fieldClass(name) + " appearance-none pr-12"}>
+            <option value="">Selecione uma opção</option>
+            {choices.map(choice => <option key={choice.value} value={choice.value}>{choice.label}</option>)}
+          </select>
+          <svg className="pointer-events-none absolute right-4 top-1/2 h-5 w-5 -translate-y-1/2 text-[#C79A4A]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>
         </div>
-
-        {mensagem && (
-          <div
-            role="status"
-            aria-live="polite"
-            className="mb-6 bg-[#181818] border border-[#C79A4A] rounded-2xl p-4 text-center text-[#C79A4A] font-bold"
-          >
-            {mensagem}
-          </div>
-        )}
-
-        <form
-          onSubmit={enviarFormulario}
-          className="bg-[#181818] border border-[#2A2A2A] rounded-[32px] p-5 sm:p-8 space-y-8"
-        >
-          <input type="hidden" name="categoria" value={categoria} />
-          <div className="absolute -left-[10000px]" aria-hidden="true">
-            <label>
-              Website
-              <input name="website" type="text" tabIndex={-1} autoComplete="off" />
-            </label>
-          </div>
-
-          <div className="space-y-4">
-            <h2 className="text-2xl font-black text-[#C79A4A]">Foto de rosto</h2>
-            <p className="text-gray-500 text-sm">Envie uma foto nítida do seu rosto, com até 5 MB.</p>
-            <input
-              name="foto"
-              required
-              type="file"
-              accept="image/jpeg,image/png,image/webp"
-              className={arquivo}
-            />
-          </div>
-
-          <div className="space-y-4">
-            <h2 className="text-2xl font-black text-[#C79A4A]">Dados pessoais</h2>
-            <input name="nome" required type="text" maxLength={160} autoComplete="name" placeholder="Nome completo" className={campo} />
-            <input
-              name="cpf"
-              required
-              type="text"
-              inputMode="numeric"
-              maxLength={14}
-              placeholder="CPF"
-              value={cpf}
-              onChange={(event) => setCpf(formatarCPF(event.target.value))}
-              className={campo}
-            />
-            <input name="telefone" required type="tel" maxLength={40} autoComplete="tel" placeholder="WhatsApp" className={campo} />
-            <input name="email" required type="email" maxLength={254} autoComplete="email" placeholder="E-mail" className={campo} />
-            <input name="endereco" required type="text" maxLength={240} autoComplete="street-address" placeholder="Endereço" className={campo} />
-            <input name="cidade" required type="text" maxLength={120} autoComplete="address-level2" placeholder="Cidade" className={campo} />
-
-            <div>
-              <label className="block text-gray-400 mb-2">Data de nascimento</label>
-              <input
-                name="data_nascimento"
-                required
-                type="date"
-                value={dataNascimento}
-                onChange={(event) => setDataNascimento(event.target.value)}
-                className={campo}
-              />
-              {dataNascimento && idade >= 0 && (
-                <p className="text-gray-500 text-sm mt-2">
-                  Idade identificada: <span className="text-[#C79A4A] font-bold">{idade} anos</span>
-                </p>
-              )}
+      </Field>
+    );
+  }
+  function fileField(name: string, label: string, pdf = false) {
+    return <Field id={idFor(name)} label={label} error={errorFor(name)} hint={pdf ? "Imagem JPG, PNG, WebP ou PDF, com até 5 MB." : "Foto nítida em JPG, PNG ou WebP, com até 5 MB."}>
+      <input {...inputProps(name, true)} type="file" accept={"image/jpeg,image/png,image/webp" + (pdf ? ",application/pdf" : "")} className={fieldClass(name) + " border-dashed"} />
+    </Field>;
+  }
+  return (
+    <>
+      <main className="min-h-screen bg-[#0F0F10] px-4 py-12 text-white sm:px-6 sm:py-20">
+        <section className="mx-auto max-w-3xl">
+          <div className="mb-10">
+            <span className="mb-6 inline-block rounded-full border border-[#C79A4A] px-4 py-2 text-sm uppercase tracking-widest text-[#C79A4A]">{categoria === "equipe" ? "FICHA DE INSCRIÇÃO · EQUIPE" : "FICHA DE INSCRIÇÃO"}</span>
+            <div className="text-center">
+              <img src="/logo-forjados.png" alt="Logo FORJADOS" className="mx-auto mb-6 w-full max-w-[320px]" />
+              <p className="text-lg text-gray-300">{categoria === "equipe" ? "Preencha seus dados para se inscrever na equipe FORJADOS." : "Preencha seus dados para garantir sua inscrição."}</p>
+              <p className="mt-2 text-sm text-gray-400">Os documentos enviados são protegidos e não ficam disponíveis publicamente.</p>
             </div>
-
-            <div>
-              <label className="block text-gray-400 mb-2">Congrega em alguma igreja?</label>
-              <select
-                name="congrega"
-                required
-                value={congrega}
-                onChange={(event) => setCongrega(event.target.value)}
-                className={campo}
-              >
-                <option value="">Selecione uma opção</option>
-                <option value="sim">Sim</option>
-                <option value="nao">Não</option>
-              </select>
-            </div>
-
-            {congrega === "sim" && (
-              <input name="igreja" required type="text" maxLength={160} placeholder="Qual igreja?" className={campo} />
-            )}
-
-            <div>
-              <label className="block text-gray-400 mb-2">Está grávida?</label>
-              <select
-                name="gestante"
-                required
-                value={gestante}
-                onChange={(event) => setGestante(event.target.value)}
-                className={campo}
-              >
-                <option value="">Selecione uma opção</option>
-                <option value="nao">Não</option>
-                <option value="sim">Sim</option>
-              </select>
-              {gestante === "sim" && (
-                <div className="mt-4 bg-[#B71C1C]/10 border border-[#B71C1C]/40 rounded-2xl p-4">
-                  <p className="text-red-300 font-bold">
-                    Conforme o Termo de Ciência, mulheres grávidas não poderão participar do Projeto FORJADOS.
-                  </p>
-                </div>
-              )}
-            </div>
-
-            {ehMenor && (
-              <div className="bg-[#0F0F10] border border-[#C79A4A] rounded-2xl p-5">
-                <h3 className="text-xl font-black text-[#C79A4A] mb-2">Autorização para menor de idade</h3>
-                <p className="text-gray-400 mb-4">
-                  Baixe o modelo, preencha, assine e envie a autorização do responsável.
-                </p>
-                <a
-                  href="/modelo-autorizacao-menor.pdf"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-block bg-[#C79A4A] text-black px-5 py-3 rounded-xl font-black mb-4"
-                >
-                  Baixar modelo de autorização
-                </a>
-                <input
-                  name="autorizacao_menor"
-                  required
-                  type="file"
-                  accept="image/jpeg,image/png,image/webp,application/pdf"
-                  className={arquivo}
-                />
-                <p className="text-gray-500 text-sm mt-2">Imagem ou PDF, com até 5 MB.</p>
+          </div>
+          {mensagem && <div role={sucesso ? "status" : "alert"} className={"mb-6 rounded-2xl border bg-[#181818] p-4 font-medium " + (sucesso ? "border-[#C79A4A] text-[#C79A4A]" : "border-red-400 text-red-300")}>{mensagem}</div>}
+          <form noValidate onSubmit={enviarFormulario} onChange={handleChange} className="rounded-[32px] border border-[#2A2A2A] bg-[#181818] p-5 sm:p-8">
+            <input type="hidden" name="categoria" value={categoria} />
+            <input type="hidden" name="form_version" value="2" />
+            <div className="absolute -left-[10000px]" aria-hidden="true"><label>Website<input name="website" type="text" tabIndex={-1} autoComplete="off" /></label></div>
+            <p className="mb-8 text-sm text-gray-300">Os campos marcados com <span className="font-bold text-[#C79A4A]">*</span> são obrigatórios.</p>
+            <fieldset disabled={carregando} className="space-y-8">
+              <div className="space-y-4"><h2 className="text-2xl font-black text-[#C79A4A]">Foto de rosto</h2>{fileField("foto", "Envie sua foto de rosto")}</div>
+              <div className="space-y-4">
+                <h2 className="text-2xl font-black text-[#C79A4A]">Dados pessoais</h2>
+                {textField("nome", "Nome completo", { maxLength: 160, autoComplete: "name" })}
+                {textField("cpf", "CPF", { inputMode: "numeric", maxLength: 14, value: cpf, onChange: event => setCpf(formatarCPF(event.target.value)) })}
+                {textField("telefone", "WhatsApp", { type: "tel", maxLength: 40, autoComplete: "tel" })}
+                {textField("email", "E-mail", { type: "email", maxLength: 254, autoComplete: "email" })}
+                {textField("endereco", "Endereço", { maxLength: 240, autoComplete: "street-address" })}
+                {textField("cidade", "Cidade", { maxLength: 120, autoComplete: "address-level2" })}
+                {textField("data_nascimento", "Data de nascimento", { type: "date", value: dataNascimento, onChange: event => setDataNascimento(event.target.value) })}
+                {dataNascimento && idade >= 0 && <p className="text-sm text-gray-400">Idade identificada: <span className="font-bold text-[#C79A4A]">{idade} anos</span></p>}
+                {selectField("congrega", "Congrega em alguma igreja?", YES_NO, congrega, setCongrega)}
+                {congrega === "sim" && textField("igreja", "Qual igreja?", { maxLength: 160 })}
+                {selectField("sexo", "Sexo", SEX_OPTIONS, sexo, value => { setSexo(value); setGestante(""); })}
+                {sexo === "mulher" && selectField("gestante", "Está grávida?", [{ value: "nao", label: "Não" }, { value: "sim", label: "Sim" }], gestante, setGestante)}
+                {ehMenor && <div className="space-y-4 rounded-2xl border border-[#C79A4A] bg-[#0F0F10] p-5">
+                  <h3 className="text-xl font-black text-[#C79A4A]">Autorização para menor de idade</h3>
+                  <p className="text-gray-300">Baixe o modelo, preencha, assine e envie a autorização do responsável.</p>
+                  <a href="/modelo-autorizacao-menor.pdf" target="_blank" rel="noopener noreferrer" className="inline-block rounded-xl bg-[#C79A4A] px-5 py-3 font-black text-black">Baixar modelo de autorização</a>
+                  {fileField("autorizacao_menor", "Autorização assinada do responsável", true)}
+                </div>}
               </div>
-            )}
-          </div>
-
-          <div className="space-y-4">
-            <h2 className="text-2xl font-black text-[#C79A4A]">Camisa</h2>
-            <select name="camisa" required className={campo}>
-              <option value="">Tamanho da camisa</option>
-              <option value="PP">PP</option>
-              <option value="P">P</option>
-              <option value="M">M</option>
-              <option value="G">G</option>
-              <option value="GG">GG</option>
-              <option value="XG">XG</option>
-              <option value="EXG">EXG</option>
-            </select>
-          </div>
-
-          <div className="bg-[#111111] border border-[#2A2A2A] rounded-3xl p-6 space-y-4">
-            <div>
-              <h2 className="text-2xl font-black text-[#C79A4A] mb-2">Informações de saúde</h2>
-              <p className="text-gray-500 text-sm">
-                Essas informações são restritas à organização e ajudam no cuidado durante o retiro.
-              </p>
-            </div>
-            <textarea name="alergias" required maxLength={1000} placeholder="Possui alguma alergia? Se sim, informe qual." className={`${campo} min-h-[100px]`} />
-            <textarea name="medicamentos" required maxLength={1000} placeholder="Toma algum medicamento contínuo? Se sim, informe qual." className={`${campo} min-h-[100px]`} />
-            <textarea name="condicao_saude" required maxLength={1500} placeholder="Possui alguma condição de saúde que a organização precisa saber?" className={`${campo} min-h-[100px]`} />
-            <textarea name="restricao_alimentar" required maxLength={1000} placeholder="Possui alguma restrição alimentar?" className={`${campo} min-h-[100px]`} />
-            <div className="grid md:grid-cols-2 gap-4">
-              <input name="contato_emergencia_nome" required type="text" maxLength={160} placeholder="Nome do contato de emergência" className={campo} />
-              <input name="contato_emergencia_telefone" required type="tel" maxLength={40} placeholder="Telefone do contato de emergência" className={campo} />
-            </div>
-          </div>
-
-          <div className="bg-[#0F0F10] border border-[#2A2A2A] rounded-2xl p-5 space-y-4">
-            <h2 className="text-2xl font-black text-[#C79A4A]">Termos e autorizações</h2>
-
-            <CheckboxTermo
-              name="aceitou_termo"
-              checked={aceitouTermo}
-              onChange={setAceitouTermo}
-              obrigatorio
-            >
-              Declaro que li, compreendi e aceito o{" "}
-              <a
-                href="/termo-de-ciencia"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="text-[#C79A4A] font-bold hover:text-yellow-500"
-                onClick={(event) => event.stopPropagation()}
-              >
-                Termo de Ciência, Responsabilidade e Participação
-              </a>{" "}
-              do Projeto FORJADOS.
-            </CheckboxTermo>
-
-            <CheckboxTermo
-              name="aceitou_politica"
-              checked={aceitouPolitica}
-              onChange={setAceitouPolitica}
-              obrigatorio
-            >
-              Declaro que li e concordo com a{" "}
-              <a
-                href="/politica-de-privacidade"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="text-[#C79A4A] font-bold hover:text-yellow-500"
-                onClick={(event) => event.stopPropagation()}
-              >
-                Política de Privacidade
-              </a>{" "}
-              do Projeto FORJADOS.
-            </CheckboxTermo>
-
-            <CheckboxTermo
-              name="autoriza_uso_imagem"
-              checked={autorizaUsoImagem}
-              onChange={setAutorizaUsoImagem}
-            >
-              Autorizo o uso da minha imagem, voz e depoimentos para divulgação institucional do
-              Projeto FORJADOS. <span className="text-gray-500">Esta autorização é opcional.</span>
-            </CheckboxTermo>
-          </div>
-
-          <button
-            type="submit"
-            disabled={carregando || gestante === "sim"}
-            className="w-full bg-[#B71C1C] hover:bg-red-800 transition-all py-5 rounded-2xl font-black text-xl disabled:opacity-60 flex items-center justify-center gap-3"
-          >
-            {carregando && (
-              <span className="w-5 h-5 border-4 border-white/30 border-t-white rounded-full animate-spin" />
-            )}
-            {carregando ? "ENVIANDO INSCRIÇÃO..." : "FINALIZAR INSCRIÇÃO"}
-          </button>
-        </form>
-      </section>
-    </main>
+              <div className="space-y-4"><h2 className="text-2xl font-black text-[#C79A4A]">Camisa</h2>{selectField("camisa", "Tamanho da camisa", ["PP", "P", "M", "G", "GG", "XG", "EXG"].map(value => ({ value, label: value })))}</div>
+              <div className="space-y-4 rounded-3xl border border-[#2A2A2A] bg-[#111111] p-5 sm:p-6">
+                <h2 className="text-2xl font-black text-[#C79A4A]">Informações de saúde</h2>
+                <p className="text-sm text-gray-400">Essas informações são restritas à organização. Se não houver informação a declarar em algum campo, escreva Não.</p>
+                {([
+                  ["alergias", "Possui alguma alergia? Se sim, informe qual.", 1000],
+                  ["medicamentos", "Toma algum medicamento contínuo? Se sim, informe qual.", 1000],
+                  ["condicao_saude", "Possui alguma condição de saúde que a organização precisa saber?", 1500],
+                  ["restricao_alimentar", "Possui alguma restrição alimentar?", 1000],
+                ] as const).map(([name, label, maxLength]) => <Field key={name} id={idFor(name)} label={label} error={errorFor(name)}><textarea {...inputProps(name)} maxLength={maxLength} className={fieldClass(name) + " min-h-[100px]"} /></Field>)}
+                <div className="grid gap-4 md:grid-cols-2">
+                  {textField("contato_emergencia_nome", "Nome do contato de emergência", { maxLength: 160 })}
+                  {textField("contato_emergencia_telefone", "Telefone do contato de emergência", { type: "tel", maxLength: 40 })}
+                </div>
+              </div>
+              <div className="space-y-4">
+                <h2 className="text-2xl font-black text-[#C79A4A]">Termos e autorizações</h2>
+                <CheckboxTermo id={idFor("aceitou_termo")} name="aceitou_termo" checked={aceitouTermo} onChange={setAceitouTermo} required error={errors.aceitou_termo}>Declaro que li, compreendi e aceito o <a href="/termo-de-ciencia" target="_blank" rel="noopener noreferrer" className="font-bold text-[#C79A4A]" onClick={event => event.stopPropagation()}>Termo de Ciência, Responsabilidade e Participação</a> do Projeto FORJADOS.</CheckboxTermo>
+                <CheckboxTermo id={idFor("aceitou_politica")} name="aceitou_politica" checked={aceitouPolitica} onChange={setAceitouPolitica} required error={errors.aceitou_politica}>Declaro que li e concordo com a <a href="/politica-de-privacidade" target="_blank" rel="noopener noreferrer" className="font-bold text-[#C79A4A]" onClick={event => event.stopPropagation()}>Política de Privacidade</a> do Projeto FORJADOS.</CheckboxTermo>
+                <CheckboxTermo id={idFor("autoriza_uso_imagem")} name="autoriza_uso_imagem" checked={autorizaUsoImagem} onChange={setAutorizaUsoImagem}>Autorizo o uso da minha imagem, voz e depoimentos para divulgação institucional do Projeto FORJADOS. <span className="text-gray-400">Esta autorização é opcional.</span></CheckboxTermo>
+              </div>
+              <button type="submit" disabled={carregando} className="flex w-full items-center justify-center gap-3 rounded-2xl bg-[#C79A4A] py-5 text-xl font-black text-black transition-colors hover:bg-[#E0B561] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#F39A4B] disabled:opacity-60">
+                {carregando && <span className="h-5 w-5 animate-spin rounded-full border-4 border-black/20 border-t-black" />}
+                {carregando ? "ENVIANDO INSCRIÇÃO..." : "FINALIZAR INSCRIÇÃO"}
+              </button>
+            </fieldset>
+          </form>
+        </section>
+      </main>
+      <SiteFooter />
+    </>
   );
 }

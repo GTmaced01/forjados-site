@@ -36,7 +36,8 @@ type Inscrito = {
   igreja: string;
   camisa: string;
 
-  gestante: string;
+  sexo: string | null;
+  gestante: string | null;
   aceitou_termo: boolean;
   aceitou_politica: boolean;
   autoriza_uso_imagem: boolean;
@@ -143,7 +144,14 @@ function simNao(valor?: boolean | string) {
   return "Não";
 }
 
-function textoGestante(valor?: string) {
+function textoSexo(valor?: string | null) {
+  if (valor === "homem") return "Homem";
+  if (valor === "mulher") return "Mulher";
+  if (valor === "prefiro_nao_responder") return "Prefiro não responder";
+  return "Não informado";
+}
+
+function textoGestante(valor?: string | null) {
   if (valor === "sim") return "Sim";
   if (valor === "nao") return "Não";
   return "-";
@@ -478,6 +486,7 @@ export default function AdminPage() {
       item.cidade?.toLowerCase().includes(texto) ||
       item.igreja?.toLowerCase().includes(texto) ||
       item.camisa?.toLowerCase().includes(texto) ||
+      textoSexo(item.sexo).toLowerCase().includes(texto) ||
       item.pagamento_status?.toLowerCase().includes(texto) ||
       textoGestante(item.gestante).toLowerCase().includes(texto) ||
       simNao(item.autoriza_uso_imagem).toLowerCase().includes(texto) ||
@@ -515,6 +524,7 @@ export default function AdminPage() {
       "Idade",
       "Igreja",
       "Camisa",
+      "Sexo",
       "Gestante",
       "Autorizou uso de imagem",
       "Aceitou termo",
@@ -545,6 +555,7 @@ export default function AdminPage() {
       String(calcularIdadePorNascimento(item.data_nascimento, item.idade)),
       item.igreja,
       item.camisa,
+      textoSexo(item.sexo),
       textoGestante(item.gestante),
       simNao(item.autoriza_uso_imagem),
       simNao(item.aceitou_termo),
@@ -1004,6 +1015,7 @@ export default function AdminPage() {
                   <th className="p-4 text-left">WhatsApp</th>
                   <th className="p-4 text-left">Igreja</th>
                   <th className="p-4 text-left">Camisa</th>
+                  <th className="p-4 text-left">Sexo</th>
                   <th className="p-4 text-left">Gestante</th>
                   <th className="p-4 text-left">Imagem</th>
                   <th className="p-4 text-left">Comprovante</th>
@@ -1111,6 +1123,7 @@ export default function AdminPage() {
                       </td>
 
                       <td className="p-4 font-bold">{item.camisa || "-"}</td>
+                      <td className="p-4">{textoSexo(item.sexo)}</td>
 
                       <td className="p-4">
                         <span
@@ -1502,6 +1515,7 @@ function FichaCompleta({
 
               <Campo label="Igreja" valor={item.igreja} />
               <Campo label="Camisa" valor={item.camisa} />
+              <Campo label="Sexo" valor={textoSexo(item.sexo)} />
               <Campo label="Gestante" valor={textoGestante(item.gestante)} />
 
               <Campo
