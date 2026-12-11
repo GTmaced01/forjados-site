@@ -37,7 +37,14 @@ for (const path of pages) {
     assert.ok(html.includes('official-footer') && html.includes('forjados.ofc@gmail.com'), path + ': shared footer');
     assert.ok(html.includes('bg-[#C79A4A]'), path + ': golden CTA');
     assert.ok(html.includes('são obrigatórios.'), path + ': required-field instructions');
-    assert.match(html, /name="form_version"[^>]*value="3"/, path + ': pastoral-capable form');
+    assert.match(html, new RegExp('name="form_version"[^>]*value="' + (category === 'equipe' ? '4' : '3') + '"'), path + ': form version');
+    if (category === 'equipe') {
+      assert.equal((html.match(/name="equipe_areas_interesse"/g) || []).length, 14, path + ': all team interests');
+      assert.ok(html.includes('name="equipe_experiencia_saude"'), path + ': team health experience');
+      assert.ok(html.includes('não garantem que você atuará nessas funções'), path + ': interest disclaimer');
+    } else {
+      assert.ok(!html.includes('name="equipe_areas_interesse"') && !html.includes('name="equipe_experiencia_saude"'), path + ': team questions must not be shown to participants');
+    }
     if (category === 'equipe') {
       assert.ok(html.includes('FICHA DE INSCRIÇÃO · EQUIPE'));
       assert.match(html, /name="robots" content="noindex, nofollow"/);

@@ -1,4 +1,5 @@
 import { requiresPastoralAuthorization } from "../../supabase/functions/_shared/church";
+import { parseTeamDetails, TEAM_FIELDS } from "../../supabase/functions/_shared/team";
 
 export type FieldErrors = Record<string, string>;
 export const SEX_OPTIONS = [
@@ -72,11 +73,15 @@ export function validateRegistration(data: FormData): FieldErrors {
   }
   if (data.get("aceitou_termo") !== "true") errors.aceitou_termo = "É necessário aceitar o Termo de Participação.";
   if (data.get("aceitou_politica") !== "true") errors.aceitou_politica = "É necessário aceitar a Política de Privacidade.";
+  Object.assign(errors, parseTeamDetails(data, String(data.get("categoria") || "participante"), true).errors);
   return errors;
 }
 export function prepareRegistration(data: FormData, categoria: "participante" | "equipe") {
   data.set("categoria", categoria);
-  data.set("form_version", "3");
+  data.set("form_version", categoria === "equipe" ? "4" : "3");
+  if (categoria !== "equipe") for (const name of TEAM_FIELDS) data.delete(name);
+  if (!data.getAll("equipe_areas_interesse").includes("outros")) data.delete("equipe_area_outros");
+  if (data.get("equipe_experiencia_saude") !== "sim") data.delete("equipe_experiencia_saude_detalhes");
   if (!requiresPastoralAuthorization(String(data.get("congrega") || ""), String(data.get("igreja") || ""))) data.delete("autorizacao_pastoral");
   if (data.get("sexo") !== "mulher") data.delete("gestante");
   return data;

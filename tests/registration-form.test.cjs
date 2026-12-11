@@ -53,6 +53,7 @@ function fillValid(view) {
     sexo: 'homem', camisa: 'M', alergias: 'Não', medicamentos: 'Não', condicao_saude: 'Não',
     restricao_alimentar: 'Não', contato_emergencia_nome: 'Contato', contato_emergencia_telefone: '21999999999',
   })) change(view, name, value);
+  if (field(view, 'equipe_experiencia_saude')) change(view, 'equipe_experiencia_saude', 'nao');
   const photo = new File(['photo'], 'foto.jpg', { type: 'image/jpeg' });
   fireEvent.change(field(view, 'foto'), { target: { files: [photo] } });
   // jsdom does not serialize files set by fireEvent, unlike browser FileList.
@@ -76,7 +77,7 @@ for (const categoria of ['participante', 'equipe']) {
     fireEvent.click(view.getByRole('button', { name: 'FINALIZAR INSCRIÇÃO' }));
     flushFrame();
     const invalid = [...view.container.querySelectorAll('[aria-invalid="true"]')];
-    assert.equal(invalid.length, 19);
+    assert.equal(invalid.length, categoria === 'equipe' ? 20 : 19);
     for (const control of invalid) {
       assert.ok(control.required, control.name);
       const message = document.getElementById(control.getAttribute('aria-describedby').split(' ').at(-1));
@@ -138,7 +139,7 @@ test('dados válidos da equipe enviam sexo sem gravidez oculta e mostram duplici
   assert.equal(submitted.get('sexo'), 'homem');
   assert.equal(submitted.get('gestante'), null);
   assert.equal(submitted.get('categoria'), 'equipe');
-  assert.equal(submitted.get('form_version'), '3');
+  assert.equal(submitted.get('form_version'), '4');
   assert.equal(document.activeElement.id, field(view, 'cpf').id);
   assert.ok(document.getElementById(field(view, 'cpf').id + '-error').textContent.includes('CPF'));
 });
@@ -209,4 +210,54 @@ test('validação pastoral recusa arquivo inválido, respeita limite e elimina a
   assert.equal(prepareRegistration(data, 'equipe').get('autorizacao_pastoral'), null);
   data.set('congrega', 'nao'); data.set('igreja', 'Outra Igreja');
   assert.equal(validateRegistration(data).autorizacao_pastoral, undefined);
+});
+
+test('participante não mostra perguntas, campos ou checkboxes de equipe', () => {
+  const view = render(React.createElement(RegistrationForm));
+  assert.equal(view.container.querySelectorAll('[name^="equipe_"]').length, 0);
+  assert.equal(view.queryByText('Interesses para a equipe'), null);
+});
+test('equipe apresenta as 14 áreas e explica que interesse não confirma atuação', () => {
+  const view = render(React.createElement(RegistrationForm, { categoria: 'equipe' }));
+  const labels = ['Logística','Cozinha','Intercessão','Mídia','Saúde','Encenação','Crianças','Recepção','Guia','Infiltrado','Inimigo','Invisível','Espírito Santo','Outros'];
+  for (const label of labels) assert.ok(view.getByRole('checkbox', { name: label }));
+  assert.equal(view.container.querySelectorAll('[name="equipe_areas_interesse"]').length, 14);
+  assert.ok(view.getByText(/não garantem que você atuará nessas funções/));
+});
+test('Outros e saúde Sim exigem detalhes; desmarcar ou responder Não elimina campos e erros', () => {
+  globalThis.FormData = dom.window.FormData;
+  const view = render(React.createElement(RegistrationForm, { categoria: 'equipe' }));
+  fireEvent.click(view.getByRole('checkbox', { name: 'Outros' }));
+  change(view, 'equipe_experiencia_saude', 'sim');
+  fireEvent.submit(view.container.querySelector('form'));
+  assert.equal(field(view, 'equipe_area_outros').getAttribute('aria-invalid'), 'true');
+  assert.equal(field(view, 'equipe_experiencia_saude_detalhes').getAttribute('aria-invalid'), 'true');
+  change(view, 'equipe_area_outros', 'Apoio musical');
+  change(view, 'equipe_experiencia_saude_detalhes', 'Enfermeira');
+  fireEvent.click(view.getByRole('checkbox', { name: 'Outros' }));
+  change(view, 'equipe_experiencia_saude', 'nao');
+  assert.equal(field(view, 'equipe_area_outros'), null);
+  assert.equal(field(view, 'equipe_experiencia_saude_detalhes'), null);
+  fireEvent.click(view.getByRole('checkbox', { name: 'Outros' }));
+  change(view, 'equipe_experiencia_saude', 'sim');
+  assert.equal(field(view, 'equipe_area_outros').value, '');
+  assert.equal(field(view, 'equipe_experiencia_saude_detalhes').value, '');
+});
+test('inscrição de equipe envia seleções múltiplas e detalhes de saúde e limpa tudo após sucesso', async () => {
+  const view = render(React.createElement(RegistrationForm, { categoria: 'equipe' }));
+  fillValid(view);
+  for (const label of ['Cozinha', 'Saúde', 'Outros']) fireEvent.click(view.getByRole('checkbox', { name: label }));
+  change(view, 'equipe_area_outros', 'Apoio musical');
+  change(view, 'equipe_experiencia_saude', 'sim');
+  change(view, 'equipe_experiencia_saude_detalhes', 'Técnico em enfermagem');
+  let submitted;
+  globalThis.fetch = async (_url, init) => { submitted = init.body; return { ok: true, json: async () => ({ ok: true }) }; };
+  await act(async () => { fireEvent.submit(view.container.querySelector('form')); });
+  assert.deepEqual(submitted.getAll('equipe_areas_interesse'), ['cozinha', 'saude', 'outros']);
+  assert.equal(submitted.get('equipe_area_outros'), 'Apoio musical');
+  assert.equal(submitted.get('equipe_experiencia_saude_detalhes'), 'Técnico em enfermagem');
+  assert.equal(submitted.get('form_version'), '4');
+  assert.equal(view.container.querySelectorAll('[name="equipe_areas_interesse"]:checked').length, 0);
+  assert.equal(field(view, 'equipe_experiencia_saude').value, '');
+  assert.equal(field(view, 'equipe_area_outros'), null);
 });

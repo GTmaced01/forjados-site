@@ -63,3 +63,10 @@ test('autorização pastoral sem token, revogada ou de outra ficha impede backup
     assert.ok(!h.calls.some(c => c.operation === 'download'));
   }
 });
+
+test('backup geral preserva interesses múltiplos, Outros e experiência em saúde da equipe', async () => {
+  const details = { equipe_areas_interesse: ['saude', 'outros'], equipe_area_outros: 'Apoio musical', equipe_experiencia_saude: true, equipe_experiencia_saude_detalhes: 'Técnica em enfermagem' };
+  const h = harness({ rows: [{ ...row, ...details }] });
+  const result = await (await h.request('?action=backup')).json();
+  for (const [key, expected] of Object.entries(details)) assert.deepEqual(result.registrations[0][key], expected);
+});

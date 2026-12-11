@@ -23,3 +23,14 @@ test('ZIP preserva autorização pastoral e autorização de menor como anexos d
   for (const f of files) assert.deepEqual(contents[f.archive_path], original);
   assert.equal(JSON.parse(strFromU8(contents['manifesto.json'])).attachment_count, 2);
 });
+
+test('ZIP e CSV preservam áreas de interesse, detalhes e Não explícito de saúde', async () => {
+  const details = { equipe_areas_interesse: ['cozinha', 'outros'], equipe_area_outros: 'Apoio musical', equipe_experiencia_saude: false, equipe_experiencia_saude_detalhes: null };
+  const archive = await buildBackup({ ...manifest, registrations: [{ ...manifest.registrations[0], ...details }], files: [] }, async () => { throw Error('No documents'); });
+  const contents = unzipSync(new Uint8Array(await archive.arrayBuffer()));
+  const restored = JSON.parse(strFromU8(contents['inscricoes.json']))[0];
+  for (const [key, expected] of Object.entries(details)) assert.deepEqual(restored[key], expected);
+  const csv = strFromU8(contents['inscricoes.csv']);
+  for (const key of Object.keys(details)) assert.ok(csv.includes(key));
+  assert.ok(csv.includes('"false"'));
+});

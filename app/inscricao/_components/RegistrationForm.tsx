@@ -4,6 +4,7 @@ import { useState } from "react";
 import type { InputHTMLAttributes, ReactNode } from "react";
 import SiteFooter from "../../_components/SiteFooter";
 import { isHostChurch } from "../../../supabase/functions/_shared/church";
+import { TEAM_AREAS } from "../../../supabase/functions/_shared/team";
 import { calcularIdade, prepareRegistration, SEX_OPTIONS, validateRegistration } from "../../lib/registration-validation";
 import type { FieldErrors } from "../../lib/registration-validation";
 
@@ -61,6 +62,8 @@ export function RegistrationForm({ categoria = "participante" }: { categoria?: "
   const [igreja, setIgreja] = useState("");
   const [sexo, setSexo] = useState("");
   const [gestante, setGestante] = useState("");
+  const [areasInteresse, setAreasInteresse] = useState<string[]>([]);
+  const [experienciaSaude, setExperienciaSaude] = useState("");
   const [aceitouTermo, setAceitouTermo] = useState(false);
   const [aceitouPolitica, setAceitouPolitica] = useState(false);
   const [autorizaUsoImagem, setAutorizaUsoImagem] = useState(false);
@@ -77,7 +80,7 @@ export function RegistrationForm({ categoria = "participante" }: { categoria?: "
   function focusFirstError(form: HTMLFormElement, fields: FieldErrors) {
     const first = Object.keys(fields)[0];
     requestAnimationFrame(() => {
-      const control = form.elements.namedItem(first);
+      const control = Array.from(form.elements).find(element => element.getAttribute("name") === first);
       if (control instanceof HTMLElement) {
         control.focus({ preventScroll: true });
         control.scrollIntoView?.({ behavior: window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "center" });
@@ -90,7 +93,9 @@ export function RegistrationForm({ categoria = "participante" }: { categoria?: "
     const name = event.target.getAttribute("name") || "";
     const next = validateRegistration(new FormData(event.currentTarget));
     const affected = name === "sexo" ? ["sexo", "gestante"] : name === "congrega" ? ["congrega", "igreja", "autorizacao_pastoral"] : name === "igreja" ? ["igreja", "autorizacao_pastoral"] :
-      name === "data_nascimento" ? ["data_nascimento", "autorizacao_menor"] : [name];
+      name === "data_nascimento" ? ["data_nascimento", "autorizacao_menor"] :
+      name === "equipe_areas_interesse" ? ["equipe_areas_interesse", "equipe_area_outros"] :
+      name === "equipe_experiencia_saude" ? ["equipe_experiencia_saude", "equipe_experiencia_saude_detalhes"] : [name];
     setErrors(previous => {
       const result = { ...previous };
       for (const key of affected) { delete result[key]; if (next[key]) result[key] = next[key]; }
@@ -126,6 +131,7 @@ export function RegistrationForm({ categoria = "participante" }: { categoria?: "
       }
       form.reset();
       setCpf(""); setDataNascimento(""); setCongrega(""); setIgreja(""); setSexo(""); setGestante("");
+      setAreasInteresse([]); setExperienciaSaude("");
       setAceitouTermo(false); setAceitouPolitica(false); setAutorizaUsoImagem(false);
       setErrors({}); setTentouEnviar(false); setSucesso(true);
       setMensagem(categoria === "equipe" ? "Inscrição na equipe enviada com sucesso! Seus dados foram recebidos com segurança." : "Inscrição enviada com sucesso! Seus dados foram recebidos com segurança.");
@@ -175,7 +181,7 @@ export function RegistrationForm({ categoria = "participante" }: { categoria?: "
           {mensagem && <div role={sucesso ? "status" : "alert"} className={"mb-6 rounded-2xl border bg-[#181818] p-4 font-medium " + (sucesso ? "border-[#C79A4A] text-[#C79A4A]" : "border-red-400 text-red-300")}>{mensagem}</div>}
           <form noValidate onSubmit={enviarFormulario} onChange={handleChange} className="rounded-[32px] border border-[#2A2A2A] bg-[#181818] p-5 sm:p-8">
             <input type="hidden" name="categoria" value={categoria} />
-            <input type="hidden" name="form_version" value="3" />
+            <input type="hidden" name="form_version" value={categoria === "equipe" ? "4" : "3"} />
             <div className="absolute -left-[10000px]" aria-hidden="true"><label>Website<input name="website" type="text" tabIndex={-1} autoComplete="off" /></label></div>
             <p className="mb-8 text-sm text-gray-300">Os campos marcados com <span className="font-bold text-[#C79A4A]">*</span> são obrigatórios.</p>
             <fieldset disabled={carregando} className="space-y-8">
@@ -209,6 +215,27 @@ export function RegistrationForm({ categoria = "participante" }: { categoria?: "
                   {fileField("autorizacao_menor", "Autorização assinada do responsável", true)}
                 </div>}
               </div>
+              {categoria === "equipe" && <section className="space-y-5 rounded-3xl border border-[#C79A4A]/50 bg-[#111111] p-5 sm:p-6" aria-labelledby={idFor("interesses-titulo")}>
+                <h2 id={idFor("interesses-titulo")} className="text-2xl font-black text-[#C79A4A]">Interesses para a equipe</h2>
+                <fieldset aria-describedby={idFor("interesses-aviso")}>
+                  <legend className="mb-2 font-medium text-gray-300">Áreas de interesse (opcional)</legend>
+                  <p id={idFor("interesses-aviso")} className="mb-4 text-sm text-gray-300">Você pode selecionar mais de uma área. As escolhas indicam seu interesse e não garantem que você atuará nessas funções. A organização definirá a área de atuação.</p>
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    {TEAM_AREAS.map(area => <label key={area.value} htmlFor={idFor("area-" + area.value)} className="flex cursor-pointer items-center gap-3 rounded-xl border border-[#2A2A2A] bg-[#0F0F10] p-4 text-gray-200">
+                      <input id={idFor("area-" + area.value)} type="checkbox" name="equipe_areas_interesse" value={area.value} checked={areasInteresse.includes(area.value)}
+                        onChange={event => { const checked = event.target.checked; setAreasInteresse(previous => checked ? [...previous, area.value] : previous.filter(value => value !== area.value)); }}
+                        aria-invalid={Boolean(errors.equipe_areas_interesse)} aria-describedby={errors.equipe_areas_interesse ? idFor("equipe_areas_interesse") + "-error" : undefined}
+                        className="h-5 w-5 shrink-0 accent-[#C79A4A]" />{area.label}
+                    </label>)}
+                  </div>
+                  {errors.equipe_areas_interesse && <p id={idFor("equipe_areas_interesse") + "-error"} className="mt-2 text-sm text-red-300">{errors.equipe_areas_interesse}</p>}
+                </fieldset>
+                {areasInteresse.includes("outros") && textField("equipe_area_outros", "Qual função ou papel é do seu interesse?", { maxLength: 240 })}
+                {selectField("equipe_experiencia_saude", "Tem experiência ou formação na área da saúde?", YES_NO, experienciaSaude, setExperienciaSaude)}
+                {experienciaSaude === "sim" && <Field id={idFor("equipe_experiencia_saude_detalhes")} label="Informe sua experiência ou formação em saúde" error={errors.equipe_experiencia_saude_detalhes} hint="Ex.: técnico(a) em enfermagem, enfermeiro(a), médico(a), cursos ou experiência prática.">
+                  <textarea {...inputProps("equipe_experiencia_saude_detalhes", true)} maxLength={1000} className={fieldClass("equipe_experiencia_saude_detalhes") + " min-h-[100px]"} />
+                </Field>}
+              </section>}
               <div className="space-y-4"><h2 className="text-2xl font-black text-[#C79A4A]">Camisa</h2>{selectField("camisa", "Tamanho da camisa", ["PP", "P", "M", "G", "GG", "XG", "EXG"].map(value => ({ value, label: value })))}</div>
               <div className="space-y-4 rounded-3xl border border-[#2A2A2A] bg-[#111111] p-5 sm:p-6">
                 <h2 className="text-2xl font-black text-[#C79A4A]">Informações de saúde</h2>
