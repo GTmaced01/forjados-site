@@ -1,0 +1,66 @@
+import assert from 'node:assert/strict';
+import http from 'node:http';
+
+const base = new URL(process.env.SITE_URL || 'http://localhost:3100');
+const api = new URL('https://oxdskhrbfslrjakutoye.supabase.co/functions/v1/');
+const pages = ['/', '/inscricao', '/inscricao-segura', '/admin', '/admin/redefinir-senha', '/termo-de-ciencia', '/politica-de-privacidade'];
+
+// Allow a freshly started local server to become ready before checking pages.
+if (['localhost', '127.0.0.1'].includes(base.hostname)) {
+  let ready = false;
+  for (let attempt = 0; attempt < 30; attempt++) {
+    try {
+      const response = await fetch(base, { signal: AbortSignal.timeout(2000) });
+      if (response.ok) { ready = true; break; }
+    } catch { /* Server is still starting. */ }
+    await new Promise((resolve) => setTimeout(resolve, 1000));
+  }
+  assert.ok(ready, 'Local server did not become ready.');
+}
+
+for (const path of pages) {
+  const response = await fetch(new URL(path, base), { signal: AbortSignal.timeout(20000) });
+  assert.equal(response.status, 200, path);
+  assert.match(response.headers.get('content-type') || '', /text\/html/, path);
+  const html = await response.text();
+  if (path === '/inscricao' || path === '/inscricao-segura') {
+    for (const field of ['nome', 'cpf', 'foto', 'aceitou_termo', 'aceitou_politica']) {
+      assert.ok(html.includes('name="' + field + '"'), path + ': ' + field);
+    }
+    assert.ok(!html.includes('name="comprovante"'), 'Registration must not require a payment receipt.');
+  }
+  console.log('OK page ' + path);
+}
+
+const pdf = await fetch(new URL('/modelo-autorizacao-menor.pdf', base));
+assert.equal(pdf.status, 200);
+assert.match(pdf.headers.get('content-type') || '', /application\/pdf/);
+assert.ok(new Uint8Array(await pdf.arrayBuffer()).length > 1000);
+console.log('OK minor authorization PDF');
+
+const missing = await fetch(new URL('/pagina-inexistente-verificacao', base));
+assert.equal(missing.status, 404);
+console.log('OK missing page returns 404');
+
+if (['localhost', '127.0.0.1'].includes(base.hostname)) {
+  for (const host of ['forjados-site-medeiros-dev1.vercel.app', 'forjados-site-git-main-medeiros-dev1.vercel.app']) {
+    // http.get preserves the explicit Host header; fetch may replace it.
+    const response = await new Promise((resolve, reject) => {
+      const request = http.get(new URL('/inscricao?origem=teste', base), {
+        headers: { host }, timeout: 20000,
+      }, (result) => { result.resume(); resolve(result); });
+      request.on('error', reject);
+      request.on('timeout', () => request.destroy(new Error('Redirect request timed out.')));
+    });
+    assert.equal(response.statusCode, 308, host);
+    assert.equal(response.headers.location, 'https://forjados-site-theta.vercel.app/inscricao?origem=teste');
+    console.log('OK canonical redirect ' + host);
+  }
+}
+
+for (const [slug, status] of [['submit-registration', 405], ['registration-file', 404], ['site-payment', 410], ['mercado-pago-webhook', 405]]) {
+  const response = await fetch(new URL(slug, api), { signal: AbortSignal.timeout(20000) });
+  assert.equal(response.status, status, slug);
+  console.log('OK API method/access guard ' + slug);
+}
+console.log('Read-only checks passed; no registrations, notifications or payments were created.');

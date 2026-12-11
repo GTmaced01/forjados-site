@@ -106,6 +106,10 @@ supabase/                migrations e configuração do banco
 
 ## Status
 
+Os caminhos públicos, administrativos e técnicos estão documentados em [Acessos](docs/ACESSOS.md). O código das funções e o histórico aplicado no Supabase estão em [Backend](supabase/README.md).
+
+Depois do build, execute `npm start -- --port 3100` e, em outro terminal, `npm run test:smoke`. Para verificar a publicação, defina `SITE_URL=https://forjados-site-theta.vercel.app`. Essa verificação é somente leitura e não cria inscrições nem envia notificações.
+
 Projeto em desenvolvimento ativo. A situação mais recente de build e integração pode ser consultada na aba **Actions** do GitHub.
 
 ## Autor

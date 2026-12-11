@@ -1,17 +1,18 @@
 {
   "name": "nextjs",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "private": true,
   "scripts": {
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "eslint ."
+    "lint": "eslint .",
+    "test:smoke": "node scripts/check-site.mjs"
   },
   "dependencies": {
     "@supabase/supabase-js": "2.110.2",
     "gsap": "^3.15.0",
-    "next": "16.3.8",
+    "next": "16.5.1",
     "react": "19.2.0",
     "react-dom": "19.2.0"
   },
@@ -21,7 +22,7 @@
     "@types/react-dom": "^19.2.2",
     "autoprefixer": "^10.4.21",
     "eslint": "^9.0.0",
-    "eslint-config-next": "16.3.8",
+    "eslint-config-next": "16.5.1",
     "postcss": "8.5.26",
     "tailwindcss": "3.4.19",
     "typescript": "^5.9.2"

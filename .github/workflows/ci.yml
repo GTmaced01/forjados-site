@@ -48,3 +48,11 @@ jobs:
 
       - name: Audit production dependencies
         run: npm audit --omit=dev --audit-level=high
+
+      - name: Check pages, canonical redirects and API guards
+        shell: bash
+        run: |
+          npm start -- --port 3100 > /tmp/forjados-site.log 2>&1 &
+          SITE_PID=$!
+          trap 'kill "$SITE_PID" 2>/dev/null || true' EXIT
+          npm run test:smoke || { cat /tmp/forjados-site.log; exit 1; }

@@ -1,0 +1,35 @@
+# Backend do FORJADOS Site
+
+Projeto hospedado: oxdskhrbfslrjakutoye. Esta pasta registra o código das quatro Edge Functions e as oito migrações encontradas no histórico do banco em 2026-12-11. Não contém dados de participantes nem valores de segredos.
+
+## Histórico de migrações
+
+migrations/ contém os arquivos com a versão e o nome reais do histórico aplicado. Os três scripts antigos, com prefixo incompleto e escopos sobrepostos, foram preservados em legacy-sql/ para evitar execução duplicada.
+
+As migrações restauradas já estão aplicadas em produção. Não execute novamente nem use migration repair para forçá-las. Essa restauração não altera o banco hospedado.
+
+O banco e os buckets originais foram criados antes desse histórico; a criação inicial de inscritos e dos buckets não consta no histórico recuperado. Para criar outro ambiente, obtenha uma baseline de esquema do projeto com a CLI autenticada e revise-a antes de aplicar o histórico. Nunca restaure registros de administradores ou segredos reais em um ambiente de teste.
+
+## Edge Functions
+
+config.toml conserva verify_jwt=false das funções hospedadas. Cada endpoint público valida seu próprio mecanismo de acesso: validação e limite de tentativas para inscrição, token opaco para documentos, assinatura para notificações do Mercado Pago. site-payment é um endpoint desativado que responde 410.
+
+O código foi recuperado sem mudar o comportamento das funções em produção. A configuração de credenciais deve continuar nos segredos do Supabase, nunca em arquivos versionados.
+
+Variáveis necessárias:
+- submit-registration e registration-file: SUPABASE_URL e SUPABASE_SERVICE_ROLE_KEY, fornecidas pelo ambiente do Supabase.
+- mercado-pago-webhook e _shared/payment.ts: variáveis MERCADO_PAGO_ACCESS_TOKEN, MERCADO_PAGO_WEBHOOK_SECRET, MERCADO_PAGO_MODE e MERCADO_PAGO_ENABLED, quando aplicáveis ao legado.
+- O limite de tentativas e o webhook de inscrições usam registration_webhook em public.site_runtime_secrets.
+
+## WhatsApp
+
+O trigger forjados_nova_inscricao chama forjados_notify_new_inscrito, que encaminha o resumo ao servidor externo com um cabeçalho secreto. O Supabase não confirma a entrega final no WhatsApp. A confirmação depende do servidor, do workflow n8n e da sessão WAHA.
+
+Um teste de formulário em produção pode criar dados, arquivos e uma notificação real. Use apenas dados técnicos identificáveis e remova os recursos de teste pelos mecanismos suportados; não exclua diretamente metadados de storage.objects para tentar remover arquivos.
+
+## Senhas
+
+O alerta de senhas vazadas é uma configuração do Auth hospedado, não uma política SQL. A conexão atual não oferece uma operação para editar essa configuração. A opção nativa exige plano Pro ou superior:
+https://supabase.com/docs/guides/auth/password-security#password-strength-and-leaked-password-protection
+
+A organização DeMacedo-Projects está no plano Free. Portanto, a proteção nativa contra senhas vazadas depende de uma mudança para um plano pago. Não foi contratado plano pago nem alterada a configuração de autenticação.
