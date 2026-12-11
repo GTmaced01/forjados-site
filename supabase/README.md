@@ -22,6 +22,8 @@ A versão 0.3.5 exige autorização pastoral assinada para quem congrega em outr
 
 O documento pastoral é separado da autorização de menor, usa o bucket privado autorizacoes e um token de tipo pastoral. O admin, CSV e backup incluem autorizacao_pastoral_url. O backup inclui os bytes como pastoral.pdf (ou extensão original), e a exclusão verifica o vínculo e agenda sua remoção junto dos demais anexos. O modelo público em public/modelo-autorizacao-pastoral.pdf é uma cópia exata do PDF fornecido, sem dados preenchidos.
 
+A versão 0.3.8 acrescenta campos exclusivos da equipe: equipe_areas_interesse (lista de preferências, sem confirmação de função), equipe_area_outros, equipe_experiencia_saude e equipe_experiencia_saude_detalhes. O formulário de equipe versão 4 exige Sim/Não sobre experiência em saúde e detalhes quando Sim; as áreas são opcionais, com descrição obrigatória ao marcar Outros. A validação compartilhada em _shared/team.ts também é executada no servidor. Participantes nunca recebem esses campos, mesmo se enviados manualmente; inscrições antigas mantêm NULL, sem presumir respostas. O painel mostra as informações na lista e ficha, com busca, filtros e CSV. O backup geral preserva os campos originais, inclusive a lista de áreas.
+
 Variáveis necessárias:
 - submit-registration e registration-file: SUPABASE_URL e SUPABASE_SERVICE_ROLE_KEY, fornecidas pelo ambiente do Supabase.
 - mercado-pago-webhook e _shared/payment.ts: variáveis MERCADO_PAGO_ACCESS_TOKEN, MERCADO_PAGO_WEBHOOK_SECRET, MERCADO_PAGO_MODE e MERCADO_PAGO_ENABLED, quando aplicáveis ao legado.

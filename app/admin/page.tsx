@@ -5,6 +5,9 @@ import { supabase } from "../lib/supabase";
 import DeleteRegistrationDialog from "./_components/DeleteRegistrationDialog";
 import type { BackupManifest } from "../lib/backup";
 import { isHostChurch } from "../../supabase/functions/_shared/church";
+import { TEAM_AREAS } from "../../supabase/functions/_shared/team";
+import type { TeamDetails } from "../../supabase/functions/_shared/team";
+import { matchesTeamFilters, matchesTeamSearch, teamHealthText, teamInterestsText } from "../lib/team-registration";
 
 async function adminRequest(query: string, init: RequestInit = {}) {
   const { data, error } = await supabase.auth.getSession();
@@ -24,7 +27,7 @@ async function adminRequest(query: string, init: RequestInit = {}) {
   return response;
 }
 
-type Inscrito = {
+type Inscrito = Partial<TeamDetails> & {
   id: string;
   nome: string;
   cpf: string;
@@ -173,6 +176,8 @@ export default function AdminPage() {
   const [carregandoInscritos, setCarregandoInscritos] = useState(false);
   const [inscritos, setInscritos] = useState<Inscrito[]>([]);
   const [busca, setBusca] = useState("");
+  const [filtroAreaEquipe, setFiltroAreaEquipe] = useState("");
+  const [filtroSaudeEquipe, setFiltroSaudeEquipe] = useState("");
   const [filtro, setFiltro] = useState<FiltroStatus>("todos");
   const [categoria, setCategoria] = useState<"todos" | "participante" | "equipe">("todos");
   const [selecionado, setSelecionado] = useState<Inscrito | null>(null);
@@ -485,6 +490,7 @@ export default function AdminPage() {
     );
 
     const bateBusca =
+      matchesTeamSearch(item, busca) ||
       item.nome?.toLowerCase().includes(texto) ||
       item.cpf?.toLowerCase().includes(texto) ||
       item.telefone?.toLowerCase().includes(texto) ||
@@ -509,7 +515,7 @@ export default function AdminPage() {
         ehAniversarianteDoMes(item.data_nascimento)) ||
       filtro === statusNormalizado;
 
-    return bateBusca && bateFiltro;
+    return bateBusca && bateFiltro && (categoria === "participante" || matchesTeamFilters(item, filtroAreaEquipe, filtroSaudeEquipe));
   });
 
   const pagos = listaPagos.length;
@@ -522,6 +528,10 @@ export default function AdminPage() {
     const cabecalho = [
       "Nome",
       "Categoria",
+      "Areas de interesse da equipe (sem confirmacao de funcao)",
+      "Outra funcao de interesse da equipe",
+      "Experiencia ou formacao em saude (equipe)",
+      "Detalhes da experiencia ou formacao em saude (equipe)",
       "CPF",
       "Telefone",
       "Email",
@@ -554,6 +564,10 @@ export default function AdminPage() {
     const linhas = lista.map((item) => [
       item.nome,
       item.categoria === "equipe" ? "Equipe" : "Participante",
+      teamInterestsText(item),
+      item.categoria === "equipe" ? item.equipe_area_outros || "" : "",
+      teamHealthText(item),
+      item.categoria === "equipe" ? item.equipe_experiencia_saude_detalhes || "" : "",
       item.cpf,
       item.telefone,
       item.email,
@@ -931,6 +945,7 @@ export default function AdminPage() {
                 onChange={(event) => {
                   setCategoria(event.target.value as "todos" | "participante" | "equipe");
                   setSelecionado(null);
+                  setFiltroAreaEquipe(""); setFiltroSaudeEquipe("");
                 }}
                 className="bg-[#090909] border border-[#444] rounded-xl p-3 focus:border-[#C79A4A]"
               >
@@ -940,10 +955,23 @@ export default function AdminPage() {
               </select>
             </label>
             <p className="text-gray-500 text-sm">Os totais e as exportações respeitam a categoria selecionada.</p>
+            {categoria !== "participante" && <div className="grid gap-4 md:grid-cols-2">
+              <label className="space-y-2 text-sm text-gray-300">Área de interesse da equipe
+                <select value={filtroAreaEquipe} onChange={event => setFiltroAreaEquipe(event.target.value)} className="mt-2 w-full rounded-xl border border-[#444] bg-[#090909] p-3 pr-10">
+                  <option value="">Todas as áreas</option>
+                  {TEAM_AREAS.map(area => <option key={area.value} value={area.value}>{area.label}</option>)}
+                </select>
+              </label>
+              <label className="space-y-2 text-sm text-gray-300">Experiência/formação em saúde da equipe
+                <select value={filtroSaudeEquipe} onChange={event => setFiltroSaudeEquipe(event.target.value)} className="mt-2 w-full rounded-xl border border-[#444] bg-[#090909] p-3 pr-10">
+                  <option value="">Todas as respostas</option><option value="sim">Sim</option><option value="nao">Não</option><option value="nao_informado">Não informado</option>
+                </select>
+              </label>
+            </div>}
 
             <input
               type="text"
-              placeholder="Buscar por nome, CPF, telefone, e-mail, endereço, cidade, igreja, camisa, nascimento, status, gestante ou imagem..."
+              placeholder="Buscar por nome, CPF, contato, igreja, área de interesse, experiência em saúde..."
               value={busca}
               onChange={(e) => setBusca(e.target.value)}
               className="w-full bg-[#090909] border border-[#2A2A2A] rounded-2xl px-5 py-4 outline-none focus:border-[#C79A4A]"
@@ -1019,6 +1047,7 @@ export default function AdminPage() {
                 <tr>
                   <th className="p-4 text-left">Foto</th>
                   <th className="p-4 text-left">Nome</th>
+                  {categoria !== "participante" && <><th className="p-4 text-left">Interesses da equipe</th><th className="p-4 text-left">Experiência/formação em saúde</th></>}
                   <th className="p-4 text-left">Nascimento</th>
                   <th className="p-4 text-left">Idade</th>
                   <th className="p-4 text-left">WhatsApp</th>
@@ -1094,6 +1123,14 @@ export default function AdminPage() {
                           </span>
                         )}
                       </td>
+
+                      {categoria !== "participante" && <>
+                        <td className="p-4"><div className="min-w-[220px] max-w-xs whitespace-normal leading-relaxed text-gray-200">{teamInterestsText(item) || "—"}</div></td>
+                        <td className="p-4"><div className="min-w-[220px] max-w-xs">
+                          <span className={item.equipe_experiencia_saude === true ? "font-bold text-[#C79A4A]" : "text-gray-300"}>{teamHealthText(item) || "—"}</span>
+                          {item.categoria === "equipe" && item.equipe_experiencia_saude_detalhes && <p className="mt-2 line-clamp-3 whitespace-pre-wrap text-gray-300" title={item.equipe_experiencia_saude_detalhes}>{item.equipe_experiencia_saude_detalhes}</p>}
+                        </div></td>
+                      </>}
 
                       <td className="p-4 min-w-[130px]">
                         <span className="text-gray-300">
@@ -1542,6 +1579,14 @@ function FichaCompleta({
                 valor={formatarData(item.created_at)}
               />
             </Secao>
+
+            {item.categoria === "equipe" && <Secao titulo="Interesses e experiência da equipe">
+              <p className="text-sm text-gray-400 md:col-span-2">As áreas abaixo representam interesses informados pela pessoa e não confirmam sua função na equipe.</p>
+              <Campo label="Áreas de interesse" valor={teamInterestsText(item)} />
+              <Campo label="Outros: função ou papel desejado" valor={item.equipe_area_outros || "Não informado"} />
+              <Campo label="Experiência ou formação na área da saúde" valor={teamHealthText(item)} />
+              <Campo label="Experiência/formação em saúde informada" valor={item.equipe_experiencia_saude_detalhes || (item.equipe_experiencia_saude === false ? "Não se aplica" : "Não informado")} />
+            </Secao>}
 
             <Secao titulo="Termos e autorizações">
               <Campo

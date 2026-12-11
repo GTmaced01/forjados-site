@@ -1,5 +1,6 @@
 import { createClient } from 'npm:@supabase/supabase-js@2.110.2';
 import { requiresPastoralAuthorization } from '../_shared/church.ts';
+import { parseTeamDetails } from '../_shared/team.ts';
 
 const SUPABASE_URL = Deno.env.get('SUPABASE_URL') || '';
 const SUPABASE_SERVICE_ROLE_KEY = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') || '';
@@ -293,6 +294,10 @@ Deno.serve(async (request) => {
     const categoria = readText(form, 'categoria', 20) || 'participante';
     if (!['participante', 'equipe'].includes(categoria)) throw new Error('Informe uma categoria válida.');
 
+    const teamDetails = parseTeamDetails(form, categoria, form.get('form_version') === '4');
+    const teamError = Object.entries(teamDetails.errors)[0];
+    if (teamError) throw new FieldError(teamError[0], teamError[1]);
+
     const nome = readText(form, 'nome', 160, true);
     const cpfInput = readText(form, 'cpf', 20, true);
     const telefone = readText(form, 'telefone', 40, true);
@@ -302,7 +307,7 @@ Deno.serve(async (request) => {
     const dataNascimento = readText(form, 'data_nascimento', 10, true);
     const congrega = readText(form, 'congrega', 10, true);
     const igrejaInput = readText(form, 'igreja', 160, false);
-    const sexo = readText(form, 'sexo', 30, ['2', '3'].includes(String(form.get('form_version')))) || null;
+    const sexo = readText(form, 'sexo', 30, ['2', '3', '4'].includes(String(form.get('form_version')))) || null;
     if (sexo && !['homem', 'mulher', 'prefiro_nao_responder'].includes(sexo)) {
       throw new FieldError('sexo', 'Selecione Homem, Mulher ou Prefiro não responder.');
     }
@@ -410,6 +415,7 @@ Deno.serve(async (request) => {
       id: registrationId,
       nome,
       categoria,
+      ...teamDetails.values,
       cpf,
       telefone,
       email,

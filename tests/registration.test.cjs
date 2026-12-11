@@ -8,6 +8,9 @@ const javascript = ts.transpileModule(source, { compilerOptions: { target: ts.Sc
 const churchSource = fs.readFileSync(require('node:path').resolve(__dirname, '../supabase/functions/_shared/church.ts'), 'utf8');
 const church = {};
 vm.runInNewContext(ts.transpileModule(churchSource, { compilerOptions: { module: ts.ModuleKind.CommonJS } }).outputText, { exports: church });
+const teamSource = fs.readFileSync(require('node:path').resolve(__dirname, '../supabase/functions/_shared/team.ts'), 'utf8');
+const team = {};
+vm.runInNewContext(ts.transpileModule(teamSource, { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS } }).outputText, { exports: team });
 
 function harness({ tokenFailure = false, duplicate = '' } = {}) {
   const writes = [];
@@ -36,6 +39,7 @@ function harness({ tokenFailure = false, duplicate = '' } = {}) {
   vm.runInNewContext(javascript, {
     createClient: () => client,
     requiresPastoralAuthorization: church.requiresPastoralAuthorization,
+    parseTeamDetails: team.parseTeamDetails,
     Deno: { env: { get: (name) => name === 'SUPABASE_URL' ? 'https://example.supabase.co' : 'mock-secret' }, serve: (fn) => { handler = fn; } },
     crypto: globalThis.crypto, File, Request, Response, FormData, TextEncoder, URL, Uint8Array,
     console: { error() {} },
@@ -219,3 +223,65 @@ test('falha ao proteger autorização pastoral remove todos os anexos e inscriç
   for (const upload of uploaded) assert.ok(removed.some(x => x.bucket === upload.bucket && x.paths.includes(upload.path)));
   assert.ok(h.writes.some(x => x.operation === 'delete' && x.table === 'inscritos'));
 });
+
+test('equipe: salva múltiplos interesses, Outros e experiência de saúde como informações distintas', async () => {
+  const h = harness(); const data = form({ categoria: 'equipe' });
+  data.set('form_version', '4'); data.set('sexo', 'homem');
+  for (const area of ['saude', 'cozinha', 'outros', 'cozinha']) data.append('equipe_areas_interesse', area);
+  data.set('equipe_area_outros', ' Apoio musical ');
+  data.set('equipe_experiencia_saude', 'sim');
+  data.set('equipe_experiencia_saude_detalhes', ' Técnica em enfermagem, 4 anos de experiência ');
+  const response = await h.submit(data);
+  assert.equal(response.status, 201, await response.clone().text());
+  const row = h.writes.find(x => x.table === 'inscritos').row;
+  assert.deepEqual(Array.from(row.equipe_areas_interesse), ['cozinha', 'saude', 'outros']);
+  assert.equal(row.equipe_area_outros, 'Apoio musical');
+  assert.equal(row.equipe_experiencia_saude, true);
+  assert.equal(row.equipe_experiencia_saude_detalhes, 'Técnica em enfermagem, 4 anos de experiência');
+});
+test('equipe nova pode não indicar área e responder Não sobre experiência em saúde', async () => {
+  const h = harness(); const data = form({ categoria: 'equipe' });
+  data.set('form_version', '4'); data.set('sexo', 'homem'); data.set('equipe_experiencia_saude', 'nao');
+  data.set('equipe_experiencia_saude_detalhes', 'informação antiga que deve ser descartada');
+  data.set('equipe_area_outros', 'informação antiga que deve ser descartada');
+  assert.equal((await h.submit(data)).status, 201);
+  const row = h.writes.find(x => x.table === 'inscritos').row;
+  assert.equal(row.equipe_areas_interesse.length, 0);
+  assert.equal(row.equipe_area_outros, null);
+  assert.equal(row.equipe_experiencia_saude, false);
+  assert.equal(row.equipe_experiencia_saude_detalhes, null);
+});
+test('participante ignora campos de equipe mesmo se forem enviados manualmente', async () => {
+  const h = harness(); const data = form({ categoria: 'participante' });
+  data.set('equipe_areas_interesse', 'outros'); data.set('equipe_area_outros', 'Guia');
+  data.set('equipe_experiencia_saude', 'sim'); data.set('equipe_experiencia_saude_detalhes', 'Médico');
+  assert.equal((await h.submit(data)).status, 201);
+  const row = h.writes.find(x => x.table === 'inscritos').row;
+  for (const name of ['equipe_areas_interesse','equipe_area_outros','equipe_experiencia_saude','equipe_experiencia_saude_detalhes']) assert.equal(row[name], null);
+});
+test('equipe em formulário antigo mantém informação não perguntada como NULL', async () => {
+  const h = harness();
+  assert.equal((await h.submit(form({ categoria: 'equipe' }))).status, 201);
+  const row = h.writes.find(x => x.table === 'inscritos').row;
+  assert.equal(row.equipe_experiencia_saude, null);
+  assert.equal(row.equipe_areas_interesse, null);
+});
+for (const [label, entries, error] of [
+  ['área inexistente', [['equipe_areas_interesse', 'administrador']], 'equipe_areas_interesse'],
+  ['Outros sem descrição', [['equipe_areas_interesse', 'outros']], 'equipe_area_outros'],
+  ['Outros muito longo', [['equipe_areas_interesse', 'outros'], ['equipe_area_outros', 'a'.repeat(241)]], 'equipe_area_outros'],
+  ['saúde não respondida', [['equipe_experiencia_saude', '']], 'equipe_experiencia_saude'],
+  ['resposta de saúde inválida', [['equipe_experiencia_saude', 'talvez']], 'equipe_experiencia_saude'],
+  ['saúde Sim sem detalhes', [['equipe_experiencia_saude', 'sim']], 'equipe_experiencia_saude_detalhes'],
+  ['detalhes de saúde muito longos', [['equipe_experiencia_saude', 'sim'], ['equipe_experiencia_saude_detalhes', 'a'.repeat(1001)]], 'equipe_experiencia_saude_detalhes'],
+]) {
+  test('equipe: recusa ' + label + ' antes de criar arquivos ou inscrição', async () => {
+    const h = harness(); const data = form({ categoria: 'equipe' });
+    data.set('form_version', '4'); data.set('sexo', 'homem'); data.set('equipe_experiencia_saude', 'nao');
+    for (const [key, value] of entries) data.set(key, value);
+    const response = await h.submit(data);
+    assert.equal(response.status, 400);
+    assert.ok((await response.json()).field_errors[error]);
+    assert.ok(!h.writes.some(x => x.table === 'inscritos' || x.operation === 'upload'));
+  });
+}
