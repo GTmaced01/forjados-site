@@ -24,13 +24,18 @@ for (const path of pages) {
   assert.match(response.headers.get('content-type') || '', /text\/html/, path);
   const html = await response.text();
   if (path === '/inscricao' || path === '/inscricao-segura' || path === '/inscricaoequipe') {
-    for (const field of ['nome', 'cpf', 'foto', 'aceitou_termo', 'aceitou_politica']) {
+    for (const field of ['nome', 'cpf', 'foto', 'sexo', 'aceitou_termo', 'aceitou_politica']) {
       assert.ok(html.includes('name="' + field + '"'), path + ': ' + field);
     }
     assert.ok(!html.includes('name="comprovante"'), 'Registration must not require a payment receipt.');
     const category = path === '/inscricaoequipe' ? 'equipe' : 'participante';
     assert.match(html, new RegExp('name="categoria"[^>]*value="' + category + '"'), path + ': category');
     assert.ok(!html.includes('/pagamento'), 'Registration must not link to a checkout.');
+    for (const value of ['homem', 'mulher', 'prefiro_nao_responder']) assert.ok(html.includes('value="' + value + '"'), path + ': sex choice');
+    assert.ok(!html.includes('name="gestante"'), path + ': pregnancy starts hidden');
+    assert.ok(html.includes('official-footer') && html.includes('forjados.ofc@gmail.com'), path + ': shared footer');
+    assert.ok(html.includes('bg-[#C79A4A]'), path + ': golden CTA');
+    assert.ok(html.includes('são obrigatórios.'), path + ': required-field instructions');
     if (category === 'equipe') {
       assert.ok(html.includes('FICHA DE INSCRIÇÃO · EQUIPE'));
       assert.match(html, /name="robots" content="noindex, nofollow"/);

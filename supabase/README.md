@@ -16,6 +16,8 @@ config.toml conserva verify_jwt=false das funções hospedadas. Cada endpoint p�
 
 As funções foram recuperadas do ambiente hospedado na versão 0.3.1. A partir da versão 0.3.2, submit-registration volta a validar e salvar a categoria equipe ou participante; clientes antigos sem categoria continuam como participante. Nenhum checkout é ativado por esse fluxo. A configuração de credenciais deve continuar nos segredos do Supabase, nunca em arquivos versionados.
 
+A partir da versão 0.3.4, a migração registration_sex acrescenta a resposta declarada de sexo (homem, mulher ou prefiro_nao_responder). Cadastros anteriores conservam NULL, sem inferência. O formulário versão 2 exige essa escolha; gravidez só é exigida para mulher e fica NULL nas outras escolhas. Clientes antigos sem form_version continuam aceitos com a validação anterior de gravidez. Erros de campo retornam field_errors para apresentação junto do controle correspondente.
+
 Variáveis necessárias:
 - submit-registration e registration-file: SUPABASE_URL e SUPABASE_SERVICE_ROLE_KEY, fornecidas pelo ambiente do Supabase.
 - mercado-pago-webhook e _shared/payment.ts: variáveis MERCADO_PAGO_ACCESS_TOKEN, MERCADO_PAGO_WEBHOOK_SECRET, MERCADO_PAGO_MODE e MERCADO_PAGO_ENABLED, quando aplicáveis ao legado.

@@ -6,14 +6,15 @@ const ts = require('typescript');
 const source = fs.readFileSync(require('node:path').resolve(__dirname, '../supabase/functions/submit-registration/index.ts'), 'utf8').replace(/^import .*;\r?\n/, '');
 const javascript = ts.transpileModule(source, { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS } }).outputText;
 
-function harness({ tokenFailure = false } = {}) {
+function harness({ tokenFailure = false, duplicate = '' } = {}) {
   const writes = [];
   let handler;
   const client = {
     from(table) {
+      let matchField = '';
       const q = {
-        select() { return q; }, eq() { return q; }, gte() { return q; }, ilike() { return q; },
-        limit() { return Promise.resolve({ data: [], error: null }); },
+        select() { return q; }, eq(field) { matchField = field; return q; }, gte() { return q; }, ilike(field) { matchField = field; return q; },
+        limit() { return Promise.resolve({ data: duplicate === matchField ? [{ id: 'existing' }] : [], error: null }); },
         maybeSingle() { return Promise.resolve({ data: { secret_value: 'mock-secret' }, error: null }); },
         insert(row) {
           writes.push({ operation: 'insert', table, row });
@@ -110,3 +111,40 @@ test('falha ao proteger documento: remove o arquivo e a inscrição parcial da e
   assert.ok(h.writes.some(x => x.operation === 'remove' && x.bucket === 'fotos'));
   assert.ok(h.writes.some(x => x.operation === 'delete' && x.table === 'inscritos'));
 });
+
+for (const categoria of ['participante', 'equipe']) {
+  for (const sexo of ['homem', 'mulher', 'prefiro_nao_responder']) {
+    test(`${categoria}/${sexo}: salva sexo declarado e ignora gravidez oculta`, async () => {
+      const h = harness();
+      const data = form({ categoria });
+      data.set('form_version', '2'); data.set('sexo', sexo);
+      if (sexo !== 'mulher') data.set('gestante', 'sim');
+      const response = await h.submit(data);
+      assert.equal(response.status, 201, await response.clone().text());
+      const row = h.writes.find(x => x.table === 'inscritos').row;
+      assert.equal(row.sexo, sexo);
+      assert.equal(row.gestante, sexo === 'mulher' ? 'nao' : null);
+    });
+  }
+}
+for (const [sexo, gestante, field] of [
+  ['', 'nao', 'sexo'], ['invalido', 'nao', 'sexo'],
+  ['mulher', '', 'gestante'], ['mulher', 'sim', 'gestante'],
+]) {
+  test(`formulário novo: sexo=${sexo} e gestante=${gestante} retorna erro junto do campo`, async () => {
+    const h = harness(); const data = form();
+    data.set('form_version', '2'); data.set('sexo', sexo); data.set('gestante', gestante);
+    const response = await h.submit(data);
+    assert.equal(response.status, 400);
+    assert.ok((await response.json()).field_errors[field]);
+    assert.ok(!h.writes.some(x => x.table === 'inscritos' || x.operation === 'upload'));
+  });
+}
+for (const duplicate of ['cpf', 'email']) {
+  test(`duplicidade de ${duplicate}: aponta o campo sem salvar inscrição`, async () => {
+    const h = harness({ duplicate }); const response = await h.submit(form());
+    assert.equal(response.status, 400);
+    assert.ok((await response.json()).field_errors[duplicate]);
+    assert.ok(!h.writes.some(x => x.table === 'inscritos' || x.operation === 'upload'));
+  });
+}
