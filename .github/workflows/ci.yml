@@ -39,7 +39,7 @@ jobs:
       - name: Lint
         run: npm run lint
 
-      - name: Check registration categories and document protection
+      - name: Check registration, backups and administrative access
         run: npm test
 
       - name: Build production bundle

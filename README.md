@@ -20,6 +20,8 @@ A aplicação foi desenvolvida para centralizar a apresentação do evento e red
 - painel administrativo autenticado;
 - inscrição da equipe em `/inscricaoequipe`, com categoria própria no banco;
 - filtro de equipe/participantes, totais por categoria e categoria no CSV do admin;
+- backup geral em ZIP com dados completos e anexos das inscrições;
+- exclusão de inscrição com confirmação e limpeza de arquivos restrita ao admin;
 - busca, filtros e acompanhamento do status de pagamento;
 - observações administrativas e exportação de dados;
 - páginas de termos e política de privacidade;

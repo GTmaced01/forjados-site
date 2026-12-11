@@ -13,3 +13,7 @@ verify_jwt = false
 
 [functions.mercado-pago-webhook]
 verify_jwt = false
+
+# JWT is validated with getUser and current membership in site_admins in the handler.
+[functions.admin-registrations]
+verify_jwt = false

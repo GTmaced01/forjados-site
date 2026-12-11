@@ -65,7 +65,7 @@ if (['localhost', '127.0.0.1'].includes(base.hostname)) {
   }
 }
 
-for (const [slug, status] of [['submit-registration', 405], ['registration-file', 404], ['site-payment', 410], ['mercado-pago-webhook', 405]]) {
+for (const [slug, status] of [['submit-registration', 405], ['registration-file', 404], ['site-payment', 410], ['mercado-pago-webhook', 405], ['admin-registrations', 401]]) {
   const response = await fetch(new URL(slug, api), { signal: AbortSignal.timeout(20000) });
   assert.equal(response.status, status, slug);
   console.log('OK API method/access guard ' + slug);
