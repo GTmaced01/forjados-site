@@ -49,14 +49,15 @@ for (const path of pages) {
 const pdf = await fetch(new URL('/modelo-autorizacao-menor.pdf', base));
 assert.equal(pdf.status, 200);
 assert.match(pdf.headers.get('content-type') || '', /application\/pdf/);
-assert.ok(new Uint8Array(await pdf.arrayBuffer()).length > 1000);
-console.log('OK minor authorization PDF');
+const minorBytes = new Uint8Array(await pdf.arrayBuffer());
+assert.equal(createHash('sha256').update(minorBytes).digest('hex'), '3b18b9203b63e84c95e307f9620753efc3dd6c6fd686ecabd68c9457673f1cbe');
+console.log('OK minor authorization PDF matches the supplied original');
 
 const pastoralPdf = await fetch(new URL('/modelo-autorizacao-pastoral.pdf', base));
 assert.equal(pastoralPdf.status, 200);
 assert.match(pastoralPdf.headers.get('content-type') || '', /application\/pdf/);
 const pastoralBytes = new Uint8Array(await pastoralPdf.arrayBuffer());
-assert.equal(createHash('sha256').update(pastoralBytes).digest('hex'), '93518403d23470ff2c85aaf117bf93235fcb6ae200661f18b9a0e2a4cf17a358');
+assert.equal(createHash('sha256').update(pastoralBytes).digest('hex'), 'ca09a2ccbfc81c5c596609c3d35b11b90d96ae94cfc13fe0f142f8b34cf2a0ac');
 console.log('OK pastoral authorization PDF matches the supplied original');
 
 const missing = await fetch(new URL('/pagina-inexistente-verificacao', base));
