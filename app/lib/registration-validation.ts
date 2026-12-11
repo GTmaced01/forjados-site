@@ -81,6 +81,7 @@ export function prepareRegistration(data: FormData, categoria: "participante" | 
   data.set("form_version", categoria === "equipe" ? "4" : "3");
   if (categoria !== "equipe") for (const name of TEAM_FIELDS) data.delete(name);
   if (!data.getAll("equipe_areas_interesse").includes("outros")) data.delete("equipe_area_outros");
+  if (!data.getAll("equipe_areas_interesse").includes("saude")) data.delete("equipe_experiencia_saude");
   if (data.get("equipe_experiencia_saude") !== "sim") data.delete("equipe_experiencia_saude_detalhes");
   if (!requiresPastoralAuthorization(String(data.get("congrega") || ""), String(data.get("igreja") || ""))) data.delete("autorizacao_pastoral");
   if (data.get("sexo") !== "mulher") data.delete("gestante");

@@ -40,7 +40,7 @@ for (const path of pages) {
     assert.match(html, new RegExp('name="form_version"[^>]*value="' + (category === 'equipe' ? '4' : '3') + '"'), path + ': form version');
     if (category === 'equipe') {
       assert.equal((html.match(/name="equipe_areas_interesse"/g) || []).length, 14, path + ': all team interests');
-      assert.ok(html.includes('name="equipe_experiencia_saude"'), path + ': team health experience');
+      assert.ok(!html.includes('name="equipe_experiencia_saude"'), path + ': health experience starts hidden until Saúde is selected');
       assert.ok(html.includes('não garantem que você atuará nessas funções'), path + ': interest disclaimer');
     } else {
       assert.ok(!html.includes('name="equipe_areas_interesse"') && !html.includes('name="equipe_experiencia_saude"'), path + ': team questions must not be shown to participants');

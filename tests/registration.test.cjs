@@ -239,7 +239,7 @@ test('equipe: salva múltiplos interesses, Outros e experiência de saúde como 
   assert.equal(row.equipe_experiencia_saude, true);
   assert.equal(row.equipe_experiencia_saude_detalhes, 'Técnica em enfermagem, 4 anos de experiência');
 });
-test('equipe nova pode não indicar área e responder Não sobre experiência em saúde', async () => {
+test('equipe sem Saúde descarta resposta de saúde e campos antigos ocultos', async () => {
   const h = harness(); const data = form({ categoria: 'equipe' });
   data.set('form_version', '4'); data.set('sexo', 'homem'); data.set('equipe_experiencia_saude', 'nao');
   data.set('equipe_experiencia_saude_detalhes', 'informação antiga que deve ser descartada');
@@ -248,7 +248,7 @@ test('equipe nova pode não indicar área e responder Não sobre experiência em
   const row = h.writes.find(x => x.table === 'inscritos').row;
   assert.equal(row.equipe_areas_interesse.length, 0);
   assert.equal(row.equipe_area_outros, null);
-  assert.equal(row.equipe_experiencia_saude, false);
+  assert.equal(row.equipe_experiencia_saude, null);
   assert.equal(row.equipe_experiencia_saude_detalhes, null);
 });
 test('participante ignora campos de equipe mesmo se forem enviados manualmente', async () => {
@@ -278,6 +278,7 @@ for (const [label, entries, error] of [
   test('equipe: recusa ' + label + ' antes de criar arquivos ou inscrição', async () => {
     const h = harness(); const data = form({ categoria: 'equipe' });
     data.set('form_version', '4'); data.set('sexo', 'homem'); data.set('equipe_experiencia_saude', 'nao');
+    if (error.startsWith('equipe_experiencia_saude')) data.set('equipe_areas_interesse', 'saude');
     for (const [key, value] of entries) data.set(key, value);
     const response = await h.submit(data);
     assert.equal(response.status, 400);
@@ -285,3 +286,26 @@ for (const [label, entries, error] of [
     assert.ok(!h.writes.some(x => x.table === 'inscritos' || x.operation === 'upload'));
   });
 }
+
+for (const stale of [false, true]) {
+  test('equipe sem interesse em Saúde não exige resposta e ignora resposta oculta: ' + stale, async () => {
+    const h = harness(); const data = form({ categoria: 'equipe' });
+    data.set('form_version', '4'); data.set('sexo', 'homem'); data.set('equipe_areas_interesse', 'cozinha');
+    if (stale) { data.set('equipe_experiencia_saude', 'sim'); data.set('equipe_experiencia_saude_detalhes', 'resposta antiga'); }
+    const response = await h.submit(data);
+    assert.equal(response.status, 201, await response.clone().text());
+    const row = h.writes.find(x => x.table === 'inscritos').row;
+    assert.deepEqual(Array.from(row.equipe_areas_interesse), ['cozinha']);
+    assert.equal(row.equipe_experiencia_saude, null);
+    assert.equal(row.equipe_experiencia_saude_detalhes, null);
+  });
+}
+test('interesse em Saúde permite Não e descarta detalhes ocultos', async () => {
+  const h = harness(); const data = form({ categoria: 'equipe' });
+  data.set('form_version', '4'); data.set('sexo', 'homem'); data.set('equipe_areas_interesse', 'saude');
+  data.set('equipe_experiencia_saude', 'nao'); data.set('equipe_experiencia_saude_detalhes', 'resposta antiga');
+  assert.equal((await h.submit(data)).status, 201);
+  const row = h.writes.find(x => x.table === 'inscritos').row;
+  assert.equal(row.equipe_experiencia_saude, false);
+  assert.equal(row.equipe_experiencia_saude_detalhes, null);
+});

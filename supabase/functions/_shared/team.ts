@@ -40,6 +40,7 @@ export function parseTeamDetails(form: FormData, categoria: string, requireHealt
     return text || null;
   }
   if (areas.includes("outros")) values.equipe_area_outros = detail("equipe_area_outros", 240, "Informe qual função ou papel é do seu interesse.");
+  if (!areas.includes("saude")) return { values, errors };
   const health = form.get("equipe_experiencia_saude");
   if (health === "sim") {
     values.equipe_experiencia_saude = true;

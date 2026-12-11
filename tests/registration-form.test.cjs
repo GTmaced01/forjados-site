@@ -77,7 +77,7 @@ for (const categoria of ['participante', 'equipe']) {
     fireEvent.click(view.getByRole('button', { name: 'FINALIZAR INSCRIÇÃO' }));
     flushFrame();
     const invalid = [...view.container.querySelectorAll('[aria-invalid="true"]')];
-    assert.equal(invalid.length, categoria === 'equipe' ? 20 : 19);
+    assert.equal(invalid.length, 19);
     for (const control of invalid) {
       assert.ok(control.required, control.name);
       const message = document.getElementById(control.getAttribute('aria-describedby').split(' ').at(-1));
@@ -228,6 +228,7 @@ test('Outros e saúde Sim exigem detalhes; desmarcar ou responder Não elimina c
   globalThis.FormData = dom.window.FormData;
   const view = render(React.createElement(RegistrationForm, { categoria: 'equipe' }));
   fireEvent.click(view.getByRole('checkbox', { name: 'Outros' }));
+  fireEvent.click(view.getByRole('checkbox', { name: 'Saúde' }));
   change(view, 'equipe_experiencia_saude', 'sim');
   fireEvent.submit(view.container.querySelector('form'));
   assert.equal(field(view, 'equipe_area_outros').getAttribute('aria-invalid'), 'true');
@@ -258,6 +259,32 @@ test('inscrição de equipe envia seleções múltiplas e detalhes de saúde e l
   assert.equal(submitted.get('equipe_experiencia_saude_detalhes'), 'Técnico em enfermagem');
   assert.equal(submitted.get('form_version'), '4');
   assert.equal(view.container.querySelectorAll('[name="equipe_areas_interesse"]:checked').length, 0);
-  assert.equal(field(view, 'equipe_experiencia_saude').value, '');
+  assert.equal(field(view, 'equipe_experiencia_saude'), null);
   assert.equal(field(view, 'equipe_area_outros'), null);
+});
+
+test('saúde só aparece ao marcar Saúde, mantém a posição e limpa a resposta ao desmarcar', () => {
+  globalThis.FormData = dom.window.FormData;
+  const view = render(React.createElement(RegistrationForm, { categoria: 'equipe' }));
+  assert.equal(field(view, 'equipe_experiencia_saude'), null);
+  fireEvent.click(view.getByRole('checkbox', { name: 'Cozinha' }));
+  assert.equal(field(view, 'equipe_experiencia_saude'), null);
+  fireEvent.click(view.getByRole('checkbox', { name: 'Saúde' }));
+  const question = field(view, 'equipe_experiencia_saude');
+  assert.ok(question.required);
+  assert.ok(question.closest('section').contains(view.getByRole('checkbox', { name: 'Saúde' })));
+  assert.ok(question.compareDocumentPosition(field(view, 'camisa')) & 4, 'Health question stays before shirt, inside the team section');
+  change(view, 'equipe_experiencia_saude', 'sim');
+  change(view, 'equipe_experiencia_saude_detalhes', 'Enfermeira');
+  fireEvent.click(view.getByRole('checkbox', { name: 'Cozinha' }));
+  assert.equal(field(view, 'equipe_experiencia_saude').value, 'sim');
+  fireEvent.click(view.getByRole('checkbox', { name: 'Saúde' }));
+  assert.equal(field(view, 'equipe_experiencia_saude'), null);
+  assert.equal(field(view, 'equipe_experiencia_saude_detalhes'), null);
+  const payload = prepareRegistration(new FormData(view.container.querySelector('form')), 'equipe');
+  assert.equal(payload.get('equipe_experiencia_saude'), null);
+  assert.equal(payload.get('equipe_experiencia_saude_detalhes'), null);
+  fireEvent.click(view.getByRole('checkbox', { name: 'Saúde' }));
+  assert.equal(field(view, 'equipe_experiencia_saude').value, '');
+  assert.equal(field(view, 'equipe_experiencia_saude_detalhes'), null);
 });

@@ -94,7 +94,7 @@ export function RegistrationForm({ categoria = "participante" }: { categoria?: "
     const next = validateRegistration(new FormData(event.currentTarget));
     const affected = name === "sexo" ? ["sexo", "gestante"] : name === "congrega" ? ["congrega", "igreja", "autorizacao_pastoral"] : name === "igreja" ? ["igreja", "autorizacao_pastoral"] :
       name === "data_nascimento" ? ["data_nascimento", "autorizacao_menor"] :
-      name === "equipe_areas_interesse" ? ["equipe_areas_interesse", "equipe_area_outros"] :
+      name === "equipe_areas_interesse" ? ["equipe_areas_interesse", "equipe_area_outros", "equipe_experiencia_saude", "equipe_experiencia_saude_detalhes"] :
       name === "equipe_experiencia_saude" ? ["equipe_experiencia_saude", "equipe_experiencia_saude_detalhes"] : [name];
     setErrors(previous => {
       const result = { ...previous };
@@ -223,7 +223,7 @@ export function RegistrationForm({ categoria = "participante" }: { categoria?: "
                   <div className="grid gap-3 sm:grid-cols-2">
                     {TEAM_AREAS.map(area => <label key={area.value} htmlFor={idFor("area-" + area.value)} className="flex cursor-pointer items-center gap-3 rounded-xl border border-[#2A2A2A] bg-[#0F0F10] p-4 text-gray-200">
                       <input id={idFor("area-" + area.value)} type="checkbox" name="equipe_areas_interesse" value={area.value} checked={areasInteresse.includes(area.value)}
-                        onChange={event => { const checked = event.target.checked; setAreasInteresse(previous => checked ? [...previous, area.value] : previous.filter(value => value !== area.value)); }}
+                        onChange={event => { const checked = event.target.checked; setAreasInteresse(previous => checked ? [...previous, area.value] : previous.filter(value => value !== area.value)); if (area.value === "saude" && !checked) setExperienciaSaude(""); }}
                         aria-invalid={Boolean(errors.equipe_areas_interesse)} aria-describedby={errors.equipe_areas_interesse ? idFor("equipe_areas_interesse") + "-error" : undefined}
                         className="h-5 w-5 shrink-0 accent-[#C79A4A]" />{area.label}
                     </label>)}
@@ -231,8 +231,8 @@ export function RegistrationForm({ categoria = "participante" }: { categoria?: "
                   {errors.equipe_areas_interesse && <p id={idFor("equipe_areas_interesse") + "-error"} className="mt-2 text-sm text-red-300">{errors.equipe_areas_interesse}</p>}
                 </fieldset>
                 {areasInteresse.includes("outros") && textField("equipe_area_outros", "Qual função ou papel é do seu interesse?", { maxLength: 240 })}
-                {selectField("equipe_experiencia_saude", "Tem experiência ou formação na área da saúde?", YES_NO, experienciaSaude, setExperienciaSaude)}
-                {experienciaSaude === "sim" && <Field id={idFor("equipe_experiencia_saude_detalhes")} label="Informe sua experiência ou formação em saúde" error={errors.equipe_experiencia_saude_detalhes} hint="Ex.: técnico(a) em enfermagem, enfermeiro(a), médico(a), cursos ou experiência prática.">
+                {areasInteresse.includes("saude") && selectField("equipe_experiencia_saude", "Tem experiência ou formação na área da saúde?", YES_NO, experienciaSaude, setExperienciaSaude)}
+                {areasInteresse.includes("saude") && experienciaSaude === "sim" && <Field id={idFor("equipe_experiencia_saude_detalhes")} label="Informe sua experiência ou formação em saúde" error={errors.equipe_experiencia_saude_detalhes} hint="Ex.: técnico(a) em enfermagem, enfermeiro(a), médico(a), cursos ou experiência prática.">
                   <textarea {...inputProps("equipe_experiencia_saude_detalhes", true)} maxLength={1000} className={fieldClass("equipe_experiencia_saude_detalhes") + " min-h-[100px]"} />
                 </Field>}
               </section>}
