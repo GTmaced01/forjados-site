@@ -82,6 +82,10 @@ Deno.serve(async (request) => {
   if (admin.error) return errorResponse(request, 'Serviço indisponível.', 503);
   if (!admin.data) return errorResponse(request, 'Acesso restrito à administração.', 403);
 
+  const { data: verified, error: claimsError } = await supabase.auth.getClaims(bearer[1]);
+  if (claimsError || verified?.claims.sub !== user.data.user.id) return errorResponse(request, 'Sessão inválida.', 401);
+  if (verified.claims.aal !== 'aal2') return errorResponse(request, 'Confirme o segundo fator de autenticação.', 403);
+
   const { data: access, error: accessError } = await supabase
     .from('registration_file_tokens')
     .select('bucket_id,object_name,revoked_at')

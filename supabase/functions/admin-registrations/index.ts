@@ -59,7 +59,9 @@ async function authorize(req: Request) {
   const membership = await db.from('site_admins').select('user_id').eq('user_id', data.user.id).maybeSingle();
   if (membership.error) throw new RequestError('Não foi possível verificar a permissão.', 503);
   if (!membership.data) throw new RequestError('Acesso restrito à administração.', 403);
-  return data.user.id;
+  const { data: verified, error: claimsError } = await db.auth.getClaims(match[1]);
+  if (claimsError || verified?.claims.sub !== data.user.id) throw new RequestError('Sessão inválida.', 401);
+  return { adminId: data.user.id, aal2: verified.claims.aal === 'aal2' };
 }
 async function readAll<T>(table: string, fields: string, key: string, pending = false) {
   const rows: T[] = [];
@@ -121,11 +123,12 @@ Deno.serve(async req => {
   if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: headers(req) });
   if (!['GET','POST'].includes(req.method)) return json(req, { error: 'Método não permitido.' }, 405);
   try {
-    const adminId = await authorize(req);
+    const { adminId, aal2 } = await authorize(req);
     const url = new URL(req.url);
+    if (req.method === 'GET' && url.searchParams.get('action') === 'session') return json(req, { ok: true, mfa_required: !aal2 });
+    if (!aal2) throw new RequestError('Confirme o segundo fator de autenticação.', 403);
     if (req.method === 'GET') {
       const action = url.searchParams.get('action');
-      if (action === 'session') return json(req, { ok: true });
       if (action === 'pending') {
         const jobs = await readAll('registration_deletion_jobs', 'registration_id,created_at', 'registration_id', true);
         return json(req, { jobs });

@@ -9,7 +9,7 @@ function harness(options={}){
   const tables={site_admins:options.nonAdmin?[]:[{user_id:admin}],inscritos:structuredClone(options.rows||[row]),registration_file_tokens:structuredClone(options.tokens||[file]),registration_deletion_jobs:structuredClone(options.jobs||[])},calls=[];
   let handler;
   const db={
-    auth:{getUser:async jwt=>({data:{user:jwt==='valid'?{id:admin,user_metadata:{role:'admin'}}:null},error:jwt==='valid'?null:{message:'bad token'}})},
+    auth:{getClaims:async jwt=>options.invalidClaims?{error:{message:'invalid claims'}}:{data:{claims:{sub:admin,aal:options.aal||'aal2'}},error:null},getUser:async jwt=>({data:{user:jwt==='valid'?{id:admin,user_metadata:{role:'admin'}}:null},error:jwt==='valid'?null:{message:'bad token'}})},
     from(table){
       const filters=[];let key,maximum=Infinity,single=false,patch;
       const q={
@@ -69,4 +69,18 @@ test('backup geral preserva interesses múltiplos, Outros e experiência em saú
   const h = harness({ rows: [{ ...row, ...details }] });
   const result = await (await h.request('?action=backup')).json();
   for (const [key, expected] of Object.entries(details)) assert.deepEqual(result.registrations[0][key], expected);
+});
+
+test('AAL1 only checks session status; all admin operations are denied', async () => {
+  const h = harness({aal:'aal1'});
+  const session = await h.request('?action=session');
+  assert.equal(session.status,200); assert.equal((await session.json()).mfa_required,true);
+  for (const query of ['?action=backup','?action=pending','?action=file&id='+id+'&kind=foto&expected_token='+token]) assert.equal((await h.request(query)).status,403);
+  for (const action of ['delete','cleanup']) assert.equal((await h.request('',deletion(action))).status,403);
+  assert.ok(h.calls.every(c=>c.table==='site_admins'));
+});
+test('AAL2 confirms session; invalid claims are rejected', async () => {
+  assert.equal((await (await harness().request('?action=session')).json()).mfa_required,false);
+  const h=harness({invalidClaims:true}); assert.equal((await h.request('?action=backup')).status,401);
+  assert.ok(h.calls.every(c=>c.table==='site_admins'));
 });

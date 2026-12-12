@@ -19,7 +19,7 @@ Os testes SQL validam recusa a um usuário fictício sem autorização, inclusiv
 
 ## Ações pendentes
 
-- Auth: há uma conta administrativa e nenhum fator MFA verificado no momento da auditoria. Implementar/ativar TOTP com confirmação do proprietário e exigência AAL2 tanto no RLS quanto nas Edge Functions; verificar recuperação segura antes de tornar obrigatório.
+- Auth: TOTP obrigatório no painel, políticas RLS e Edge Functions exigem AAL2. No primeiro acesso, configurar autenticador; manter backup seguro do autenticador. Recuperar senha não dispensa o segundo fator. Se perdido, recuperação administrativa pelo proprietário do projeto Supabase.
 - Auth: cadastro público está habilitado no serviço, embora não conceda acesso administrativo. Desabilitar novos cadastros, definir mínimo de senha também no servidor e revisar limites de login e recuperação. A conexão atual não fornece edição dessas configurações.
 - Supabase Security Advisor: alerta de proteção contra senhas vazadas desativada; recurso nativo depende do plano elegível. Os avisos informativos de RLS sem políticas correspondem a tabelas internas deliberadamente inacessíveis aos papéis de navegador.
 - Vercel: firewall padrão ativo, sem regras personalizadas; proteção SSO das implantações de preview ativa. Avaliar regras WAF de registro de tráfego, revisão e bloqueio gradual sem impedir visitantes legítimos; o gateway Supabase deve ter proteção própria porque pode ser acessado diretamente.
