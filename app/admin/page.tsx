@@ -2,6 +2,8 @@
 
 import { useEffect, useState } from "react";
 import { supabase } from "../lib/supabase";
+import { selectExport, shirtCounts, exportFilename, type ExportScope, type ExportKind } from "../lib/admin-export";
+import { clearTrustedDevice, clearAdminSession, persistTrustedDevice, adminTrustExpiry } from "../lib/admin-auth-storage";
 import AdminMfa from "./_components/AdminMfa";
 import DeleteRegistrationDialog from "./_components/DeleteRegistrationDialog";
 import { PrivateAttachment, PrivatePhoto } from "./_components/PrivateAttachment";
@@ -38,6 +40,12 @@ type Inscrito = Partial<TeamDetails> & {
   email: string;
   endereco: string;
   cidade: string;
+  cep?: string | null;
+  logradouro?: string | null;
+  numero_endereco?: string | null;
+  bairro?: string | null;
+  uf?: string | null;
+  complemento?: string | null;
   idade: string;
   data_nascimento: string;
   igreja: string;
@@ -176,6 +184,8 @@ export default function AdminPage() {
   const [mensagemLogin, setMensagemLogin] = useState("");
   const [logado, setLogado] = useState(false);
   const [mfaRequired, setMfaRequired] = useState(false);
+  const [sessionExpiry,setSessionExpiry]=useState(0);
+  const [trustUntil,setTrustUntil]=useState(0);
   const [carregando, setCarregando] = useState(false);
   const [carregandoInscritos, setCarregandoInscritos] = useState(false);
   const [inscritos, setInscritos] = useState<Inscrito[]>([]);
@@ -186,6 +196,7 @@ export default function AdminPage() {
   const [categoria, setCategoria] = useState<"todos" | "participante" | "equipe">("todos");
   const [selecionado, setSelecionado] = useState<Inscrito | null>(null);
   const [menuExportarAberto, setMenuExportarAberto] = useState(false);
+  const [exportScope,setExportScope]=useState<ExportScope>("participante");
   const [confirmarLogout, setConfirmarLogout] = useState(false);
   const [backupEmAndamento, setBackupEmAndamento] = useState(false);
   const [progressoBackup, setProgressoBackup] = useState("");
@@ -267,9 +278,10 @@ export default function AdminPage() {
 
   async function verificarSessao() {
     const { data } = await supabase.auth.getSession();
-    if (!data.session) return;
+    if (!data.session) {setLogado(false);setMfaRequired(false);setInscritos([]);setSelecionado(null);setExclusao(null);setTrustUntil(0);setSessionExpiry(0);return;}
     try {
       const status = await (await adminRequest("?action=session")).json();
+      if(status.reauth_required){await supabase.auth.signOut({scope:"local"});clearTrustedDevice();setMfaRequired(false);setLogado(false);setInscritos([]);setSelecionado(null);setExclusao(null);setMensagemLogin("Sessão expirada. Entre novamente e confirme o código de segurança.");return;}
       const { data: assurance, error } = await supabase.auth.mfa.getAuthenticatorAssuranceLevel();
       if (error || !assurance) throw new Error("Não foi possível verificar a autenticação.");
       if (status.mfa_required || assurance.currentLevel !== "aal2") {
@@ -279,6 +291,8 @@ export default function AdminPage() {
       }
       setMfaRequired(false);
       setSenha("");
+      setSessionExpiry(Date.parse(status.expires_at||"")||0);
+      setTrustUntil(Math.min(adminTrustExpiry(),Date.parse(status.trusted_until||"")||0));
       setLogado(true);
       carregarInscritos();
     } catch {
@@ -297,6 +311,13 @@ export default function AdminPage() {
     });
     return () => subscription.unsubscribe();
   }, []);
+
+  async function confirmarMfa(trust:boolean){
+    if(trust){try{const status=await(await adminRequest("?action=trust",{method:"POST"})).json();if(!status.trusted_until||!persistTrustedDevice(status.trusted_until))setMensagemAdmin("Não foi possível manter a confiança neste navegador. A sessão atual continua válida.");}catch{setMensagemAdmin("Não foi possível confiar neste dispositivo. A sessão atual continua válida.");}}
+    await verificarSessao();
+  }
+
+  useEffect(()=>{if(!logado||!sessionExpiry)return;const check=()=>{if(Date.now()>=sessionExpiry)void verificarSessao();};const timer=setInterval(check,15000);window.addEventListener("focus",check);return()=>{clearInterval(timer);window.removeEventListener("focus",check);};},[logado,sessionExpiry]);
 
   async function recuperarSenha() {
     if (!email.trim()) {
@@ -343,7 +364,8 @@ export default function AdminPage() {
   }
 
   async function sair() {
-    await supabase.auth.signOut();
+    try{await adminRequest("?action=revoke",{method:"POST"});}catch{}
+    try{await supabase.auth.signOut({scope:"local"});}finally{clearAdminSession();setTrustUntil(0);setSessionExpiry(0);}
 
     setConfirmarLogout(false);
     setMfaRequired(false);
@@ -523,6 +545,8 @@ export default function AdminPage() {
       item.email?.toLowerCase().includes(texto) ||
       item.endereco?.toLowerCase().includes(texto) ||
       item.cidade?.toLowerCase().includes(texto) ||
+      item.cep?.toLowerCase().includes(texto) ||
+      item.uf?.toLowerCase().includes(texto) ||
       item.igreja?.toLowerCase().includes(texto) ||
       item.camisa?.toLowerCase().includes(texto) ||
       textoSexo(item.sexo).toLowerCase().includes(texto) ||
@@ -562,7 +586,13 @@ export default function AdminPage() {
       "Telefone",
       "Email",
       "Endereco",
+      "CEP",
+      "Logradouro",
+      "Numero",
+      "Bairro",
+      "Complemento",
       "Cidade",
+      "UF",
       "Data nascimento",
       "Idade",
       "Igreja",
@@ -598,7 +628,13 @@ export default function AdminPage() {
       item.telefone,
       item.email,
       item.endereco,
+      item.cep || "",
+      item.logradouro || "",
+      item.numero_endereco || "",
+      item.bairro || "",
+      item.complemento || "",
       item.cidade,
+      item.uf || "",
       formatarDataNascimento(item.data_nascimento),
       String(calcularIdadePorNascimento(item.data_nascimento, item.idade)),
       item.igreja,
@@ -645,21 +681,8 @@ export default function AdminPage() {
     URL.revokeObjectURL(url);
   }
 
-  function exportarQuantidadeCamisas() {
-    const tamanhos = ["PP", "P", "M", "G", "GG", "XG", "EXG"];
-
-    const contagem = tamanhos.map((tamanho) => {
-      const quantidade = inscritosCategoria.filter((item) => {
-        const camisa = String(item.camisa || "").trim().toUpperCase();
-        return camisa === tamanho;
-      }).length;
-
-      return {
-        tamanho,
-        quantidade,
-      };
-    });
-
+  function exportarQuantidadeCamisas(lista:Inscrito[], nomeArquivo:string) {
+    const contagem=shirtCounts(lista);
     const total = contagem.reduce((soma, item) => soma + item.quantidade, 0);
 
     const linhas = [
@@ -684,13 +707,23 @@ export default function AdminPage() {
     const link = document.createElement("a");
 
     link.href = url;
-    link.download = "quantidade-camisas-forjados.csv";
+    link.download = nomeArquivo;
     link.click();
 
     URL.revokeObjectURL(url);
   }
 
-  if (mfaRequired) return <AdminMfa onVerified={verificarSessao} onExit={sair} />;
+  function exportarPorCategoria(kind:ExportKind) {
+    const lista=selectExport(inscritos,exportScope,kind,
+      item=>calcularIdadePorNascimento(item.data_nascimento,item.idade)<18,
+      item=>ehAniversarianteDoMes(item.data_nascimento));
+    const filename=exportFilename(exportScope,kind);
+    if(kind==="camisas")exportarQuantidadeCamisas(lista,filename);
+    else exportarCSV(lista,filename);
+    setMenuExportarAberto(false);
+  }
+
+  if (mfaRequired) return <AdminMfa onVerified={confirmarMfa} onExit={sair} />;
 
   if (!logado) {
     return (
@@ -817,80 +850,32 @@ export default function AdminPage() {
 
               <div className="relative">
                 <button
-                  onClick={() => setMenuExportarAberto(!menuExportarAberto)}
+                  onClick={() => { if(!menuExportarAberto&&categoria!=="todos")setExportScope(categoria);setMenuExportarAberto(!menuExportarAberto); }}
                   className="bg-[#C79A4A] hover:bg-yellow-600 text-black px-5 py-3 rounded-2xl font-black w-full sm:w-auto transition-all"
                 >
                   Exportar
                 </button>
 
                 {menuExportarAberto && (
-                  <div className="absolute right-0 mt-2 w-72 bg-[#151515] border border-[#2A2A2A] rounded-2xl shadow-2xl z-[9999] overflow-hidden">
-                    <MenuExportar
-                      label="Exportar todos"
-                      onClick={() => {
-                        exportarCSV(inscritosCategoria, "todos-inscritos-forjados.csv");
-                        setMenuExportarAberto(false);
-                      }}
-                    />
-
-                    <MenuExportar
-                      label="Exportar pagos"
-                      cor="text-green-400"
-                      onClick={() => {
-                        exportarCSV(listaPagos, "pagos-forjados.csv");
-                        setMenuExportarAberto(false);
-                      }}
-                    />
-
-                    <MenuExportar
-                      label="Exportar pendentes"
-                      cor="text-yellow-400"
-                      onClick={() => {
-                        exportarCSV(listaPendentes, "pendentes-forjados.csv");
-                        setMenuExportarAberto(false);
-                      }}
-                    />
-
-                    <MenuExportar
-                      label="Exportar cancelados"
-                      cor="text-red-400"
-                      onClick={() => {
-                        exportarCSV(listaCancelados, "cancelados-forjados.csv");
-                        setMenuExportarAberto(false);
-                      }}
-                    />
-
-                    <MenuExportar
-                      label="Exportar menores"
-                      cor="text-[#C79A4A]"
-                      onClick={() => {
-                        exportarCSV(listaMenores, "menores-forjados.csv");
-                        setMenuExportarAberto(false);
-                      }}
-                    />
-
-                    <MenuExportar
-                      label="Exportar aniversariantes"
-                      cor="text-[#C79A4A]"
-                      onClick={() => {
-                        exportarCSV(
-                          listaAniversariantes,
-                          "aniversariantes-forjados.csv"
-                        );
-                        setMenuExportarAberto(false);
-                      }}
-                    />
-
-                    <div className="border-t border-[#2A2A2A]" />
-
-                    <MenuExportar
-                      label="Exportar camisas"
-                      cor="text-[#C79A4A]"
-                      onClick={() => {
-                        exportarQuantidadeCamisas();
-                        setMenuExportarAberto(false);
-                      }}
-                    />
+                  <div className="absolute right-0 mt-2 w-72 max-w-[85vw] bg-[#151515] border border-[#2A2A2A] rounded-2xl shadow-2xl z-[9999] overflow-hidden">
+                    <div className="p-3 border-b border-[#333]">
+                      <label htmlFor="export-scope" className="block text-sm font-bold text-[#C79A4A] mb-2">Categoria da exportação</label>
+                      <select id="export-scope" value={exportScope} onChange={e=>setExportScope(e.target.value as ExportScope)} className="w-full rounded-xl border border-[#444] bg-[#080808] p-3 pr-8 text-white">
+                        <option value="participante">Somente participantes</option>
+                        <option value="equipe">Somente equipe</option>
+                        <option value="todos">Participantes e equipe</option>
+                      </select>
+                      <p className="text-xs text-gray-400 mt-2">A categoria selecionada vale para todos os relatórios abaixo.</p>
+                    </div>
+                    {([
+                      ["todos","Exportar todos","text-white"],
+                      ["pagos","Exportar pagos","text-green-400"],
+                      ["pendentes","Exportar pendentes","text-yellow-400"],
+                      ["cancelados","Exportar cancelados","text-red-400"],
+                      ["menores","Exportar menores","text-[#C79A4A]"],
+                      ["aniversariantes","Exportar aniversariantes","text-[#C79A4A]"],
+                      ["camisas","Exportar quantidade de camisas","text-[#C79A4A]"],
+                    ] as const).map(([kind,label,cor])=><MenuExportar key={kind} label={label} cor={cor} onClick={()=>exportarPorCategoria(kind)}/>)}
                   </div>
                 )}
               </div>
@@ -906,6 +891,7 @@ export default function AdminPage() {
           </div>
         </div>
 
+        {trustUntil > 0 && <p className="mb-4 text-sm text-green-300">Dispositivo confiável até {new Date(trustUntil).toLocaleDateString("pt-BR")}. Encerrar sessão remove a confiança.</p>}
         {(progressoBackup || mensagemAdmin) && (
           <div role="status" aria-live="polite" className="mb-6 rounded-2xl border border-[#C79A4A]/40 bg-[#121212] p-4 text-[#C79A4A]">
             {progressoBackup || mensagemAdmin}
@@ -1530,7 +1516,11 @@ function FichaCompleta({
               <Campo label="WhatsApp" valor={item.telefone} />
               <Campo label="E-mail" valor={item.email} />
               <Campo label="Endereço" valor={item.endereco} />
-              <Campo label="Cidade" valor={item.cidade} />
+              <Campo label="Cidade" valor={item.uf ? item.cidade + " / " + item.uf : item.cidade} />
+              {item.cep && <Campo label="CEP" valor={item.cep} />}
+              {item.numero_endereco && <Campo label="Número" valor={item.numero_endereco} />}
+              {item.bairro && <Campo label="Bairro" valor={item.bairro} />}
+              {item.complemento && <Campo label="Complemento" valor={item.complemento} />}
 
               <Campo
                 label="Data de nascimento"

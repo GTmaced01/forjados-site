@@ -1,6 +1,7 @@
 import { createClient } from 'npm:@supabase/supabase-js@2.110.2';
 import { requiresPastoralAuthorization } from '../_shared/church.ts';
 import { parseTeamDetails } from '../_shared/team.ts';
+import { parseAddress } from '../_shared/address.ts';
 import { verifyRegistrationProof } from '../_shared/registration-proof.ts';
 
 const SUPABASE_URL = Deno.env.get('SUPABASE_URL') || '';
@@ -323,7 +324,7 @@ Deno.serve(async (request) => {
     if (!['participante', 'equipe'].includes(categoria)) throw new Error('Informe uma categoria válida.');
 
     if (categoria !== proof.category) return denied();
-    const teamDetails = parseTeamDetails(form, categoria, form.get('form_version') === '4');
+    const teamDetails = parseTeamDetails(form, categoria, ['4','5'].includes(String(form.get('form_version'))));
     const teamError = Object.entries(teamDetails.errors)[0];
     if (teamError) throw new FieldError(teamError[0], teamError[1]);
 
@@ -331,12 +332,15 @@ Deno.serve(async (request) => {
     const cpfInput = readText(form, 'cpf', 20, true);
     const telefone = readText(form, 'telefone', 40, true);
     const email = readText(form, 'email', 254, true).toLowerCase();
-    const endereco = readText(form, 'endereco', 240, true);
-    const cidade = readText(form, 'cidade', 120, true);
+    const address = form.get('form_version') === '5' ? parseAddress(form) : null;
+    const addressError = address && Object.entries(address.errors)[0];
+    if(addressError) throw new FieldError(addressError[0],addressError[1]);
+    const endereco = address?.values.endereco ?? readText(form, 'endereco', 240, true);
+    const cidade = address?.values.cidade ?? readText(form, 'cidade', 120, true);
     const dataNascimento = readText(form, 'data_nascimento', 10, true);
     const congrega = readText(form, 'congrega', 10, true);
     const igrejaInput = readText(form, 'igreja', 160, false);
-    const sexo = readText(form, 'sexo', 30, ['2', '3', '4'].includes(String(form.get('form_version')))) || null;
+    const sexo = readText(form, 'sexo', 30, ['2', '3', '4', '5'].includes(String(form.get('form_version')))) || null;
     if (sexo && !['homem', 'mulher', 'prefiro_nao_responder'].includes(sexo)) {
       throw new FieldError('sexo', 'Selecione Homem, Mulher ou Prefiro não responder.');
     }
@@ -448,6 +452,7 @@ Deno.serve(async (request) => {
       cpf,
       telefone,
       email,
+      ...(address?.values || {}),
       endereco,
       cidade,
       data_nascimento: dataNascimento,

@@ -86,6 +86,12 @@ Deno.serve(async (request) => {
   if (claimsError || verified?.claims.sub !== user.data.user.id) return errorResponse(request, 'Sessão inválida.', 401);
   if (verified.claims.aal !== 'aal2') return errorResponse(request, 'Confirme o segundo fator de autenticação.', 403);
 
+  const sessionId=verified.claims.session_id;
+  if(typeof sessionId!=='string'||!/^[-a-f0-9]{36}$/i.test(sessionId))return errorResponse(request,'Sessão inválida.',401);
+  const state=await supabase.rpc('site_admin_session_control',{p_user_id:user.data.user.id,p_session_id:sessionId,p_action:'status'});
+  if(state.error||!state.data)return errorResponse(request,'Serviço indisponível.',503);
+  if(!state.data.active)return errorResponse(request,'Sessão expirada. Entre novamente.',403);
+
   const { data: access, error: accessError } = await supabase
     .from('registration_file_tokens')
     .select('bucket_id,object_name,revoked_at')

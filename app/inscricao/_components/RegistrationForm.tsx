@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import type { InputHTMLAttributes, ReactNode } from "react";
+import AddressFields from "./AddressFields";
 import SiteFooter from "../../_components/SiteFooter";
 import { isHostChurch } from "../../../supabase/functions/_shared/church";
 import { TEAM_AREAS } from "../../../supabase/functions/_shared/team";
@@ -56,6 +57,7 @@ export function RegistrationForm({ categoria = "participante" }: { categoria?: "
   const [sucesso, setSucesso] = useState(false);
   const [errors, setErrors] = useState<FieldErrors>({});
   const [tentouEnviar, setTentouEnviar] = useState(false);
+  const [addressReset, setAddressReset] = useState(0);
   const [cpf, setCpf] = useState("");
   const [dataNascimento, setDataNascimento] = useState("");
   const [congrega, setCongrega] = useState("");
@@ -136,6 +138,7 @@ export function RegistrationForm({ categoria = "participante" }: { categoria?: "
         return;
       }
       form.reset();
+      setAddressReset(v=>v+1);
       setCpf(""); setDataNascimento(""); setCongrega(""); setIgreja(""); setSexo(""); setGestante("");
       setAreasInteresse([]); setExperienciaSaude("");
       setAceitouTermo(false); setAceitouPolitica(false); setAutorizaUsoImagem(false);
@@ -187,7 +190,7 @@ export function RegistrationForm({ categoria = "participante" }: { categoria?: "
           {mensagem && <div role={sucesso ? "status" : "alert"} className={"mb-6 rounded-2xl border bg-[#181818] p-4 font-medium " + (sucesso ? "border-[#C79A4A] text-[#C79A4A]" : "border-red-400 text-red-300")}>{mensagem}</div>}
           <form noValidate onSubmit={enviarFormulario} onChange={handleChange} className="rounded-[32px] border border-[#2A2A2A] bg-[#181818] p-5 sm:p-8">
             <input type="hidden" name="categoria" value={categoria} />
-            <input type="hidden" name="form_version" value={categoria === "equipe" ? "4" : "3"} />
+            <input type="hidden" name="form_version" value="5" />
             <div className="absolute -left-[10000px]" aria-hidden="true"><label>Website<input name="website" type="text" tabIndex={-1} autoComplete="off" /></label></div>
             <p className="mb-8 text-sm text-gray-300">Os campos marcados com <span className="font-bold text-[#C79A4A]">*</span> são obrigatórios.</p>
             <fieldset disabled={carregando} className="space-y-8">
@@ -198,8 +201,7 @@ export function RegistrationForm({ categoria = "participante" }: { categoria?: "
                 {textField("cpf", "CPF", { inputMode: "numeric", maxLength: 14, value: cpf, onChange: event => setCpf(formatarCPF(event.target.value)) })}
                 {textField("telefone", "WhatsApp", { type: "tel", maxLength: 40, autoComplete: "tel" })}
                 {textField("email", "E-mail", { type: "email", maxLength: 254, autoComplete: "email" })}
-                {textField("endereco", "Endereço", { maxLength: 240, autoComplete: "street-address" })}
-                {textField("cidade", "Cidade", { maxLength: 120, autoComplete: "address-level2" })}
+                <AddressFields key={addressReset} idFor={idFor} errors={errors} onClearErrors={names=>setErrors(prev=>{const next={...prev};for(const name of names)delete next[name];return next;})} />
                 {textField("data_nascimento", "Data de nascimento", { type: "date", value: dataNascimento, onChange: event => setDataNascimento(event.target.value) })}
                 {dataNascimento && idade >= 0 && <p className="text-sm text-gray-400">Idade identificada: <span className="font-bold text-[#C79A4A]">{idade} anos</span></p>}
                 {selectField("congrega", "Congrega em alguma igreja?", YES_NO, congrega, value => { setCongrega(value); setIgreja(""); })}

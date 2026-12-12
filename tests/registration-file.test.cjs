@@ -2,10 +2,11 @@ const fs = require('node:fs'), path = require('node:path'), vm = require('node:v
 const assert = require('node:assert/strict'), { test } = require('node:test');
 const source = fs.readFileSync(path.resolve(__dirname, '../supabase/functions/registration-file/index.ts'), 'utf8').replace(/^import .*;\r?\n/gm, '');
 const js = ts.transpileModule(source, { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS } }).outputText;
-function harness({ revoked = false, missing = false, type = 'application/pdf', aal = 'aal2', invalidClaims = false } = {}) {
+function harness({ revoked = false, missing = false, type = 'application/pdf', aal = 'aal2', invalidClaims = false, expiredSession = false } = {}) {
   let handler, accesses = 0, downloads = 0;
   const db = {
-    auth: { getClaims: async jwt => invalidClaims ? {error:{message:'invalid claims'}} : {data:{claims:{sub:jwt,aal}},error:null}, getUser: async jwt => ({ data: { user: jwt === 'admin' || jwt === 'nonadmin' ? { id: jwt } : null }, error: null }) },
+    auth: { getClaims: async jwt => invalidClaims ? {error:{message:'invalid claims'}} : {data:{claims:{sub:jwt,aal,session_id:'00000000-0000-4000-8000-000000000001'}},error:null}, getUser: async jwt => ({ data: { user: jwt === 'admin' || jwt === 'nonadmin' ? { id: jwt } : null }, error: null }) },
+    rpc:async()=>({data:{active:!expiredSession},error:null}),
     from(table) {
       let value;
       const q = { select() { return q; }, eq(_key, v) { value = v; return q; }, async maybeSingle() {
@@ -53,3 +54,5 @@ test('AAL1 or invalid claims never reach token lookup or storage', async () => {
     const h=harness(options); assert.equal((await h.request('admin')).status,status); assert.equal(h.accesses(),0); assert.equal(h.downloads(),0);
   }
 });
+
+test('expired AAL2 cannot lookup or download attachments',async()=>{const h=harness({expiredSession:true});assert.equal((await h.request('admin')).status,403);assert.equal(h.accesses(),0);assert.equal(h.downloads(),0);});

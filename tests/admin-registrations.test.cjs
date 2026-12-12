@@ -9,7 +9,7 @@ function harness(options={}){
   const tables={site_admins:options.nonAdmin?[]:[{user_id:admin}],inscritos:structuredClone(options.rows||[row]),registration_file_tokens:structuredClone(options.tokens||[file]),registration_deletion_jobs:structuredClone(options.jobs||[])},calls=[];
   let handler;
   const db={
-    auth:{getClaims:async jwt=>options.invalidClaims?{error:{message:'invalid claims'}}:{data:{claims:{sub:admin,aal:options.aal||'aal2'}},error:null},getUser:async jwt=>({data:{user:jwt==='valid'?{id:admin,user_metadata:{role:'admin'}}:null},error:jwt==='valid'?null:{message:'bad token'}})},
+    auth:{getClaims:async jwt=>options.invalidClaims?{error:{message:'invalid claims'}}:{data:{claims:{sub:admin,aal:options.aal||'aal2',session_id:id}},error:null},getUser:async jwt=>({data:{user:jwt==='valid'?{id:admin,user_metadata:{role:'admin'}}:null},error:jwt==='valid'?null:{message:'bad token'}})},
     from(table){
       const filters=[];let key,maximum=Infinity,single=false,patch;
       const q={
@@ -18,7 +18,7 @@ function harness(options={}){
         then(resolve,reject){calls.push({operation:patch?'update':'select',table});let result=(tables[table]||[]).filter(r=>filters.every(f=>f(r)));if(key)result.sort((a,b)=>String(a[key]).localeCompare(String(b[key])));result=result.slice(0,maximum);if(patch)result.forEach(r=>Object.assign(r,patch));return Promise.resolve({data:single?result[0]||null:result,error:null}).then(resolve,reject)}
       };return q;
     },
-    async rpc(name,args){calls.push({operation:'rpc',name,args});if(options.rpcError)return{error:{message:options.rpcError}};tables.registration_deletion_jobs.push({registration_id:args.p_registration_id,files:[{bucket_id:'fotos',object_name:'foto.jpg'}],completed_at:null});tables.inscritos=tables.inscritos.filter(r=>r.id!==args.p_registration_id);return{data:{deleted:true},error:null}},
+    async rpc(name,args){calls.push({operation:'rpc',name,args});if(name==='site_admin_session_control')return {data:{active:!options.expiredSession,trusted_until:args.p_action==='trust'?'2099-01-01T00:00:00Z':null},error:options.sessionError?{message:'unavailable'}:null};if(options.rpcError)return{error:{message:options.rpcError}};tables.registration_deletion_jobs.push({registration_id:args.p_registration_id,files:[{bucket_id:'fotos',object_name:'foto.jpg'}],completed_at:null});tables.inscritos=tables.inscritos.filter(r=>r.id!==args.p_registration_id);return{data:{deleted:true},error:null}},
     storage:{from(bucket){return{
       async remove(objects){calls.push({operation:'remove',bucket,objects});return{error:options.removeFailure?{message:'offline'}:null}},
       async download(object){calls.push({operation:'download',bucket,object});return{data:new Blob(['original'],{type:'image/jpeg'}),error:null}}
@@ -37,11 +37,11 @@ test('token de outra inscrição não autoriza download',async()=>{const h=harne
 test('token revogado não autoriza download',async()=>{const h=harness({tokens:[{...file,revoked_at:'2026-12-11T00:00:00Z'}]});assert.equal((await h.request('?action=file&id='+id+'&kind=foto&expected_token='+token)).status,409);assert.ok(!h.calls.some(c=>c.operation==='download'))});
 test('origem externa não é autorizada nem consulta dados',async()=>{const h=harness();assert.equal((await h.request('?action=backup',{headers:{Origin:'https://untrusted.invalid'}})).status,403);assert.equal(h.calls.length,0)});
 test('download autenticado preserva bytes e impede cache público',async()=>{const h=harness(),r=await h.request('?action=file&id='+id+'&kind=foto&expected_token='+token);assert.equal(r.status,200);assert.equal(await r.text(),'original');assert.match(r.headers.get('cache-control'),/private, no-store/)});
-test('sem confirmação nenhuma exclusão é executada',async()=>{const h=harness();assert.equal((await h.request('',deletion('delete',''))).status,400);assert.ok(!h.calls.some(c=>c.operation==='rpc'))});
-test('exclusão confirmada usa identidade verificada e remove arquivos',async()=>{const h=harness(),r=await h.request('',deletion()),result=await r.json();assert.equal(r.status,200);assert.equal(result.deleted,true);assert.equal(result.cleanup_pending,false);assert.equal(h.calls.find(c=>c.operation==='rpc').args.p_admin_id,admin);assert.ok(h.calls.some(c=>c.operation==='remove'));assert.ok(h.tables.registration_deletion_jobs[0].completed_at)});
+test('sem confirmação nenhuma exclusão é executada',async()=>{const h=harness();assert.equal((await h.request('',deletion('delete',''))).status,400);assert.ok(!h.calls.some(c=>c.name==='admin_delete_registration'))});
+test('exclusão confirmada usa identidade verificada e remove arquivos',async()=>{const h=harness(),r=await h.request('',deletion()),result=await r.json();assert.equal(r.status,200);assert.equal(result.deleted,true);assert.equal(result.cleanup_pending,false);assert.equal(h.calls.find(c=>c.name==='admin_delete_registration').args.p_admin_id,admin);assert.ok(h.calls.some(c=>c.operation==='remove'));assert.ok(h.tables.registration_deletion_jobs[0].completed_at)});
 test('erro no banco impede remoção dos arquivos',async()=>{const h=harness({rpcError:'ATTACHMENT_METADATA_MISSING'});assert.equal((await h.request('',deletion())).status,409);assert.ok(!h.calls.some(c=>c.operation==='remove'))});
 test('Storage indisponível mantém limpeza pendente para nova tentativa',async()=>{const h=harness({removeFailure:true}),result=await(await h.request('',deletion())).json();assert.equal(result.deleted,true);assert.equal(result.cleanup_pending,true);assert.equal(h.tables.registration_deletion_jobs[0].completed_at,null)});
-test('nova tentativa de limpeza não executa outra exclusão',async()=>{const h=harness({jobs:[{registration_id:id,files:[{bucket_id:'fotos',object_name:'foto.jpg'}],completed_at:null}]});assert.equal((await h.request('?action=pending')).status,200);const result=await(await h.request('',deletion('cleanup'))).json();assert.equal(result.cleanup_pending,false);assert.ok(!h.calls.some(c=>c.operation==='rpc'))});
+test('nova tentativa de limpeza não executa outra exclusão',async()=>{const h=harness({jobs:[{registration_id:id,files:[{bucket_id:'fotos',object_name:'foto.jpg'}],completed_at:null}]});assert.equal((await h.request('?action=pending')).status,200);const result=await(await h.request('',deletion('cleanup'))).json();assert.equal(result.cleanup_pending,false);assert.ok(!h.calls.some(c=>c.name==='admin_delete_registration'))});
 
 const pastoralToken = 'p'.repeat(64);
 const pastoralRow = { ...row, autorizacao_pastoral_url: 'https://example.supabase.co/functions/v1/registration-file?token=' + pastoralToken };
@@ -83,4 +83,17 @@ test('AAL2 confirms session; invalid claims are rejected', async () => {
   assert.equal((await (await harness().request('?action=session')).json()).mfa_required,false);
   const h=harness({invalidClaims:true}); assert.equal((await h.request('?action=backup')).status,401);
   assert.ok(h.calls.every(c=>c.table==='site_admins'));
+});
+
+test('expired AAL2 cannot read or change registrations and needs fresh login',async()=>{
+ const h=harness({expiredSession:true});const state=await(await h.request('?action=session')).json();assert.equal(state.reauth_required,true);
+ for(const query of ['?action=backup','?action=pending','?action=file&id='+id+'&kind=foto&expected_token='+token])assert.equal((await h.request(query)).status,403);
+ assert.equal((await h.request('',deletion())).status,403);
+ assert.ok(!h.calls.some(c=>['inscritos','registration_file_tokens'].includes(c.table)||c.name==='admin_delete_registration'||c.operation==='download'));
+});
+test('trust requires AAL2 and binds operation to verified session; revoke does not grant access',async()=>{
+ const first=harness({aal:'aal1'});assert.equal((await first.request('?action=trust',{method:'POST'})).status,403);
+ const h=harness();const trusted=await h.request('?action=trust',{method:'POST'});assert.equal(trusted.status,200);
+ const call=h.calls.find(c=>c.name==='site_admin_session_control');assert.equal(call.args.p_user_id,admin);assert.equal(call.args.p_session_id,id);assert.equal(call.args.p_action,'trust');
+ assert.equal((await h.request('?action=revoke',{method:'POST'})).status,200);
 });
