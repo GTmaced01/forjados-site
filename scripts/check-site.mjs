@@ -4,7 +4,7 @@ import { createHash } from 'node:crypto';
 
 const base = new URL(process.env.SITE_URL || 'http://localhost:3100');
 const api = new URL('https://oxdskhrbfslrjakutoye.supabase.co/functions/v1/');
-const pages = ['/', '/inscricao', '/inscricao-segura', '/inscricaoequipe', '/admin', '/admin/redefinir-senha', '/termo-de-ciencia', '/politica-de-privacidade'];
+const pages = ['/', '/equipe', '/inscricao', '/inscricao-segura', '/inscricaoequipe', '/admin', '/admin/redefinir-senha', '/termo-de-ciencia', '/politica-de-privacidade'];
 
 // Allow a freshly started local server to become ready before checking pages.
 if (['localhost', '127.0.0.1'].includes(base.hostname)) {
@@ -34,7 +34,15 @@ for (const path of pages) {
   const scripts = [...html.matchAll(/<script\b[^>]*>/g)];
   assert.ok(scripts.length && scripts.every(match => match[0].includes('nonce="' + nonce + '"') || /type="application\/ld\+json"/.test(match[0])), path + ': script nonces');
   assert.match(response.headers.get('cache-control') || '', /no-store/, path + ': nonce responses must not be cached');
-  if (path.startsWith('/admin') || path === '/inscricaoequipe') assert.match(response.headers.get('x-robots-tag') || '', /noindex/, path);
+  if (path.startsWith('/admin') || path === '/inscricaoequipe' || path === '/equipe') assert.match(response.headers.get('x-robots-tag') || '', /noindex/, path);
+  if(path === '/equipe'){
+    assert.match(html, /name="robots" content="noindex, nofollow"/);
+    assert.equal((html.match(/data-role="/g)||[]).length,14,'team page has all fourteen roles');
+    assert.ok(html.includes('href="/inscricaoequipe"') && html.includes('href="/modelo-autorizacao-menor.pdf"') && html.includes('href="/modelo-autorizacao-pastoral.pdf"'),'team registration and documents');
+    for(const anchor of ['proposito','areas','ficha','duvidas'])assert.ok(html.includes('id="'+anchor+'"'),'team section '+anchor);
+    assert.ok(html.includes('Pesquisar dúvidas frequentes')&&html.includes('Interesse não é escala confirmada.'));
+    assert.ok(html.includes('official-footer'));
+  }
   if (path === '/inscricao' || path === '/inscricao-segura' || path === '/inscricaoequipe') {
     for (const field of ['nome', 'cpf', 'foto', 'sexo', 'aceitou_termo', 'aceitou_politica']) {
       assert.ok(html.includes('name="' + field + '"'), path + ': ' + field);

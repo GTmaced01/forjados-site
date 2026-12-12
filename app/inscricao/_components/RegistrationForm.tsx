@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
 import type { InputHTMLAttributes, ReactNode } from "react";
 import AddressFields from "./AddressFields";
 import SiteFooter from "../../_components/SiteFooter";
@@ -180,6 +181,7 @@ export function RegistrationForm({ categoria = "participante" }: { categoria?: "
       <main className="min-h-screen bg-[#0F0F10] px-4 py-12 text-white sm:px-6 sm:py-20">
         <section className="mx-auto max-w-3xl">
           <div className="mb-10">
+            {categoria === "equipe" && <Link href="/equipe" className="mb-5 inline-flex items-center gap-2 text-sm font-semibold text-[#C79A4A] hover:underline">← Voltar à apresentação da equipe</Link>}
             <span className="mb-6 inline-block rounded-full border border-[#C79A4A] px-4 py-2 text-sm uppercase tracking-widest text-[#C79A4A]">{categoria === "equipe" ? "FICHA DE INSCRIÇÃO · EQUIPE" : "FICHA DE INSCRIÇÃO"}</span>
             <div className="text-center">
               <img src="/logo-forjados.png" alt="Logo FORJADOS" className="mx-auto mb-6 w-full max-w-[320px]" />
