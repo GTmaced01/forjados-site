@@ -1,3 +1,4 @@
+import { parseAddress } from "../../supabase/functions/_shared/address";
 import { requiresPastoralAuthorization } from "../../supabase/functions/_shared/church";
 import { parseTeamDetails, TEAM_FIELDS } from "../../supabase/functions/_shared/team";
 
@@ -41,13 +42,15 @@ export function validateRegistration(data: FormData): FieldErrors {
   file("foto", "uma foto de rosto");
   const fields: [string, string, number][] = [
     ["nome", "seu nome completo", 160], ["cpf", "seu CPF", 20], ["telefone", "seu WhatsApp", 40],
-    ["email", "seu e-mail", 254], ["endereco", "seu endereço", 240], ["cidade", "sua cidade", 120],
+    ["email", "seu e-mail", 254],
     ["data_nascimento", "sua data de nascimento", 10],
   ];
   for (const [name, label, limit] of fields) {
     if (!text(name)) errors[name] = "Informe " + label + ".";
     else if (text(name).length > limit) errors[name] = "Use no máximo " + limit + " caracteres.";
   }
+  if(data.get("form_version")==="5") Object.assign(errors,parseAddress(data).errors);
+  else for(const [name,label,limit] of [["endereco","seu endereço",240],["cidade","sua cidade",120]] as const){if(!text(name))errors[name]="Informe "+label+".";else if(text(name).length>limit)errors[name]="Use no máximo "+limit+" caracteres.";}
   if (text("cpf") && !validCpf(text("cpf"))) errors.cpf = "Informe um CPF válido.";
   if (text("email") && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(text("email"))) errors.email = "Informe um e-mail válido.";
   const age = calcularIdade(text("data_nascimento"));
@@ -78,7 +81,7 @@ export function validateRegistration(data: FormData): FieldErrors {
 }
 export function prepareRegistration(data: FormData, categoria: "participante" | "equipe") {
   data.set("categoria", categoria);
-  data.set("form_version", categoria === "equipe" ? "4" : "3");
+  data.set("form_version", "5");
   if (categoria !== "equipe") for (const name of TEAM_FIELDS) data.delete(name);
   if (!data.getAll("equipe_areas_interesse").includes("outros")) data.delete("equipe_area_outros");
   if (!data.getAll("equipe_areas_interesse").includes("saude")) data.delete("equipe_experiencia_saude");

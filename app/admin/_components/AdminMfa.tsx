@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { supabase } from "../../lib/supabase";
 
 export default function AdminMfa({ onVerified, onExit }: {
-  onVerified: () => Promise<void>;
+  onVerified: (trust:boolean) => Promise<void>;
   onExit: () => Promise<void>;
 }) {
   const [factorId, setFactorId] = useState("");
@@ -12,6 +12,7 @@ export default function AdminMfa({ onVerified, onExit }: {
   const [ready, setReady] = useState(false);
   const [busy, setBusy] = useState(false);
   const [code, setCode] = useState("");
+  const [trust,setTrust]=useState(false);
   const [error, setError] = useState("");
 
   useEffect(() => {
@@ -66,7 +67,7 @@ export default function AdminMfa({ onVerified, onExit }: {
       if (result.error) throw result.error;
       setSetup(null);
       setCode("");
-      await onVerified();
+      await onVerified(trust);
     } catch {
       setCode("");
       setError("Não foi possível confirmar o código. Confira o horário do aparelho e tente um novo código.");
@@ -99,6 +100,7 @@ export default function AdminMfa({ onVerified, onExit }: {
         {factorId && <form onSubmit={verify} className="space-y-4">
           <label htmlFor="mfa-code" className="block font-medium">Código de seis dígitos *</label>
           <input id="mfa-code" type="text" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" maxLength={6} required value={code} onChange={e => setCode(e.target.value.replace(/\D/g, "").slice(0, 6))} className="w-full rounded-xl border border-[#333] bg-[#080808] p-4 text-center text-2xl tracking-widest" />
+          <label className="flex gap-3 rounded-xl border border-[#444] p-3 text-sm text-gray-200"><input type="checkbox" checked={trust} onChange={e=>setTrust(e.target.checked)} disabled={busy} className="mt-1 h-5 w-5 shrink-0 accent-[#C79A4A]"/><span><strong>Confiar neste dispositivo por 30 dias</strong><br/>Somente em um aparelho pessoal. Ao encerrar a sessão, será necessário confirmar o 2FA novamente.</span></label>
           <button type="submit" disabled={busy || code.length !== 6} className="w-full rounded-xl bg-[#C79A4A] p-3 font-bold text-black disabled:opacity-50">{busy ? "Confirmando..." : "Confirmar e acessar painel"}</button>
         </form>}
         {error && <p role="alert" className="text-red-300 mt-4">{error}</p>}

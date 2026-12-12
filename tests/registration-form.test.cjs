@@ -47,9 +47,10 @@ const { validateRegistration, prepareRegistration, calcularIdade } = load('app/l
 function field(view, name) { return view.container.querySelector('[name="' + name + '"]'); }
 function change(view, name, value) { fireEvent.change(field(view, name), { target: { value } }); }
 function fillValid(view) {
+  fireEvent.click(view.getByRole('button',{name:'Preencher manualmente'}));
   for (const [name, value] of Object.entries({
     nome: 'Teste isolado', cpf: '52998224725', telefone: '21999999999', email: 'teste@example.test',
-    endereco: 'Rua Teste', cidade: 'Teste', data_nascimento: '1995-01-01', congrega: 'nao',
+    cep: '', logradouro: 'Rua Teste', numero_endereco: '123', cidade: 'Teste', uf: 'RJ', data_nascimento: '1995-01-01', congrega: 'nao',
     sexo: 'homem', camisa: 'M', alergias: 'Não', medicamentos: 'Não', condicao_saude: 'Não',
     restricao_alimentar: 'Não', contato_emergencia_nome: 'Contato', contato_emergencia_telefone: '21999999999',
   })) change(view, name, value);
@@ -77,7 +78,7 @@ for (const categoria of ['participante', 'equipe']) {
     fireEvent.click(view.getByRole('button', { name: 'FINALIZAR INSCRIÇÃO' }));
     flushFrame();
     const invalid = [...view.container.querySelectorAll('[aria-invalid="true"]')];
-    assert.equal(invalid.length, 19);
+    assert.equal(invalid.length, 22);
     for (const control of invalid) {
       assert.ok(control.required, control.name);
       const message = document.getElementById(control.getAttribute('aria-describedby').split(' ').at(-1));
@@ -141,7 +142,7 @@ test('dados válidos da equipe enviam sexo sem gravidez oculta e mostram duplici
   assert.equal(submitted.get('sexo'), 'homem');
   assert.equal(submitted.get('gestante'), null);
   assert.equal(submitted.get('categoria'), 'equipe');
-  assert.equal(submitted.get('form_version'), '4');
+  assert.equal(submitted.get('form_version'), '5');
   assert.equal(document.activeElement.id, field(view, 'cpf').id);
   assert.ok(document.getElementById(field(view, 'cpf').id + '-error').textContent.includes('CPF'));
 });
@@ -261,7 +262,7 @@ test('inscrição de equipe envia seleções múltiplas e detalhes de saúde e l
   assert.deepEqual(submitted.getAll('equipe_areas_interesse'), ['cozinha', 'saude', 'outros']);
   assert.equal(submitted.get('equipe_area_outros'), 'Apoio musical');
   assert.equal(submitted.get('equipe_experiencia_saude_detalhes'), 'Técnico em enfermagem');
-  assert.equal(submitted.get('form_version'), '4');
+  assert.equal(submitted.get('form_version'), '5');
   assert.equal(view.container.querySelectorAll('[name="equipe_areas_interesse"]:checked').length, 0);
   assert.equal(field(view, 'equipe_experiencia_saude'), null);
   assert.equal(field(view, 'equipe_area_outros'), null);
@@ -304,4 +305,23 @@ test('CAPTCHA rejection preserves the form and never sends sensitive data or fil
   assert.deepEqual(JSON.parse(calls[0].body),{categoria:'participante'});
   assert.equal(field(view,'nome').value,'Teste isolado');
   assert.ok(view.getByText('Verificação não confirmada.'));
+});
+
+test('CEP preenche rua, bairro, cidade e UF; número continua obrigatório',async()=>{
+ const view=render(React.createElement(RegistrationForm));let paths=[];
+ globalThis.fetch=async url=>{paths.push(url);return {ok:true,json:async()=>({results:[{cep:'01001-000',logradouro:'Praça da Sé',bairro:'Sé',cidade:'São Paulo',uf:'SP',referencia:''}]})};};
+ await act(async()=>change(view,'cep','01001000'));
+ assert.deepEqual(paths,['/api/cep?cep=01001000']);assert.equal(field(view,'logradouro').value,'Praça da Sé');assert.equal(field(view,'cidade').value,'São Paulo');assert.equal(field(view,'uf').value,'SP');assert.equal(field(view,'numero_endereco').value,'');
+ assert.ok(validateRegistration(new FormData(view.container.querySelector('form'))).numero_endereco);
+});
+test('Não sei meu CEP permite pesquisa e seleção; falha permite preenchimento manual',async()=>{
+ const view=render(React.createElement(RegistrationForm));fireEvent.click(view.getByRole('button',{name:'Não sei meu CEP'}));
+ fireEvent.change(view.getByLabelText('Estado para pesquisa'),{target:{value:'RJ'}});fireEvent.change(view.getByLabelText('Cidade para pesquisa'),{target:{value:'Rio de Janeiro'}});fireEvent.change(view.getByLabelText('Rua para pesquisa'),{target:{value:'Rua Teste'}});
+ globalThis.fetch=async()=>({ok:true,json:async()=>({results:[{cep:'20000-000',logradouro:'Rua Teste',bairro:'Centro',cidade:'Rio de Janeiro',uf:'RJ',referencia:''}]})});
+ await act(async()=>fireEvent.click(view.getByRole('button',{name:'Pesquisar CEP'})));
+ fireEvent.click(view.getByRole('button',{name:/20000-000/}));assert.equal(field(view,'cep').value,'20000-000');
+ globalThis.fetch=async()=>({ok:false,json:async()=>({error:'Consulta indisponível'})});
+ await act(async()=>change(view,'cep','99999999'));assert.ok(view.getByText('Consulta indisponível'));
+ fireEvent.click(view.getByRole('button',{name:'Preencher manualmente'}));change(view,'cep','');
+ assert.equal(field(view,'cep').required,false);assert.equal(field(view,'cep_manual').value,'true');
 });

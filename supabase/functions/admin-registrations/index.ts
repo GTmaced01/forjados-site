@@ -61,7 +61,7 @@ async function authorize(req: Request) {
   if (!membership.data) throw new RequestError('Acesso restrito à administração.', 403);
   const { data: verified, error: claimsError } = await db.auth.getClaims(match[1]);
   if (claimsError || verified?.claims.sub !== data.user.id) throw new RequestError('Sessão inválida.', 401);
-  return { adminId: data.user.id, aal2: verified.claims.aal === 'aal2' };
+  return { adminId: data.user.id, aal2: verified.claims.aal === 'aal2', sessionId: verified.claims.session_id };
 }
 async function readAll<T>(table: string, fields: string, key: string, pending = false) {
   const rows: T[] = [];
@@ -123,10 +123,18 @@ Deno.serve(async req => {
   if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: headers(req) });
   if (!['GET','POST'].includes(req.method)) return json(req, { error: 'Método não permitido.' }, 405);
   try {
-    const { adminId, aal2 } = await authorize(req);
+    const { adminId, aal2, sessionId } = await authorize(req);
     const url = new URL(req.url);
-    if (req.method === 'GET' && url.searchParams.get('action') === 'session') return json(req, { ok: true, mfa_required: !aal2 });
-    if (!aal2) throw new RequestError('Confirme o segundo fator de autenticação.', 403);
+    const sessionCheck=req.method==='GET'&&url.searchParams.get('action')==='session';
+    if(!aal2){if(sessionCheck)return json(req,{ok:true,mfa_required:true});throw new RequestError('Confirme o segundo fator de autenticação.',403);}
+    if(typeof sessionId!=='string'||!/^[-a-f0-9]{36}$/i.test(sessionId))throw new RequestError('Sessão inválida.',401);
+    const control=req.method==='POST'&&['trust','revoke'].includes(url.searchParams.get('action')||'') ? url.searchParams.get('action')! : 'status';
+    const state=await db.rpc('site_admin_session_control',{p_user_id:adminId,p_session_id:sessionId,p_action:control});
+    if(state.error||!state.data)throw new RequestError('Não foi possível validar a sessão.',503);
+    if(control==='revoke')return json(req,{ok:true});
+    if(sessionCheck)return json(req,{ok:true,mfa_required:false,reauth_required:!state.data.active,expires_at:state.data.expires_at,trusted_until:state.data.trusted_until});
+    if(!state.data.active)throw new RequestError('Sessão expirada. Entre novamente e confirme o código.',403);
+    if(control==='trust')return json(req,{ok:true,trusted_until:state.data.trusted_until});
     if (req.method === 'GET') {
       const action = url.searchParams.get('action');
       if (action === 'pending') {

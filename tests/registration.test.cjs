@@ -12,6 +12,8 @@ const teamSource = fs.readFileSync(require('node:path').resolve(__dirname, '../s
 const team = {};
 vm.runInNewContext(ts.transpileModule(teamSource, { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS } }).outputText, { exports: team });
 
+const addressModule={};
+vm.runInNewContext(ts.transpileModule(fs.readFileSync(require('node:path').resolve(__dirname,'../supabase/functions/_shared/address.ts'),'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS}}).outputText,{exports:addressModule});
 const proofModule = {};
 vm.runInNewContext(ts.transpileModule(fs.readFileSync(require('node:path').resolve(__dirname, '../supabase/functions/_shared/registration-proof.ts'), 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS } }).outputText, { exports: proofModule, crypto, TextEncoder, Uint8Array });
 const proofSecret = 'a'.repeat(64);
@@ -45,6 +47,7 @@ function harness({ tokenFailure = false, duplicate = '', rateLimit = true, limit
     createClient: () => client,
     requiresPastoralAuthorization: church.requiresPastoralAuthorization,
     parseTeamDetails: team.parseTeamDetails,
+    parseAddress: addressModule.parseAddress,
     verifyRegistrationProof: proofModule.verifyRegistrationProof,
     Deno: { env: { get: (name) => name === 'SUPABASE_URL' ? 'https://example.supabase.co' : 'mock-secret' }, serve: (fn) => { handler = fn; } },
     crypto: globalThis.crypto, File, Request, Response, FormData, TextEncoder, URL, Uint8Array,
@@ -350,4 +353,15 @@ test('CAPTCHA proof is required, authentic, current, category-bound and single-u
   assert.equal((await h.submit(form(),proof)).status,201);
   assert.equal((await h.submit(form(),proof)).status,403);
   assert.equal(h.writes.filter(x=>x.table==='inscritos'&&x.operation==='insert').length,1);
+});
+
+test('new form stores structured address and retains legacy address text',async()=>{
+ const h=harness(),f=form();f.set('form_version','5');f.set('sexo','homem');
+ for(const [k,v] of Object.entries({cep:'01001-000',logradouro:'Praça da Sé',numero_endereco:'123',bairro:'Sé',cidade:'São Paulo',uf:'SP',complemento:'Apto 2'}))f.set(k,v);
+ const r=await h.submit(f);assert.equal(r.status,201,await r.clone().text());const row=h.writes.find(x=>x.table==='inscritos'&&x.operation==='insert').row;
+ assert.equal(row.cep,'01001-000');assert.equal(row.numero_endereco,'123');assert.match(row.endereco,/Praça da Sé, 123/);assert.equal(row.uf,'SP');
+});
+test('v5 rejects missing number or invalid CEP before uploading documents',async()=>{
+ const h=harness(),f=form();f.set('form_version','5');f.set('cep','999');f.set('logradouro','Rua Teste');f.set('uf','RJ');f.set('sexo','homem');
+ assert.equal((await h.submit(f)).status,400);assert.ok(!h.writes.some(x=>x.operation==='upload'||x.table==='inscritos'));
 });
