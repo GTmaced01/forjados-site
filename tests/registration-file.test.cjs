@@ -2,10 +2,10 @@ const fs = require('node:fs'), path = require('node:path'), vm = require('node:v
 const assert = require('node:assert/strict'), { test } = require('node:test');
 const source = fs.readFileSync(path.resolve(__dirname, '../supabase/functions/registration-file/index.ts'), 'utf8').replace(/^import .*;\r?\n/gm, '');
 const js = ts.transpileModule(source, { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS } }).outputText;
-function harness({ revoked = false, missing = false, type = 'application/pdf' } = {}) {
+function harness({ revoked = false, missing = false, type = 'application/pdf', aal = 'aal2', invalidClaims = false } = {}) {
   let handler, accesses = 0, downloads = 0;
   const db = {
-    auth: { getUser: async jwt => ({ data: { user: jwt === 'admin' || jwt === 'nonadmin' ? { id: jwt } : null }, error: null }) },
+    auth: { getClaims: async jwt => invalidClaims ? {error:{message:'invalid claims'}} : {data:{claims:{sub:jwt,aal}},error:null}, getUser: async jwt => ({ data: { user: jwt === 'admin' || jwt === 'nonadmin' ? { id: jwt } : null }, error: null }) },
     from(table) {
       let value;
       const q = { select() { return q; }, eq(_key, v) { value = v; return q; }, async maybeSingle() {
@@ -46,4 +46,10 @@ for (const opts of [{ revoked: true }, { missing: true }]) {
 test('tipo inesperado não é servido como conteúdo executável', async () => {
   const h = harness({ type: 'text/html' }); const r = await h.request('admin');
   assert.equal(r.headers.get('content-type'), 'application/octet-stream');
+});
+
+test('AAL1 or invalid claims never reach token lookup or storage', async () => {
+  for (const [options,status] of [[{aal:'aal1'},403],[{invalidClaims:true},401]]) {
+    const h=harness(options); assert.equal((await h.request('admin')).status,status); assert.equal(h.accesses(),0); assert.equal(h.downloads(),0);
+  }
 });

@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { supabase } from "../lib/supabase";
+import AdminMfa from "./_components/AdminMfa";
 import DeleteRegistrationDialog from "./_components/DeleteRegistrationDialog";
 import { PrivateAttachment, PrivatePhoto } from "./_components/PrivateAttachment";
 import { csvCell } from "../lib/backup";
@@ -174,6 +175,7 @@ export default function AdminPage() {
   const [senha, setSenha] = useState("");
   const [mensagemLogin, setMensagemLogin] = useState("");
   const [logado, setLogado] = useState(false);
+  const [mfaRequired, setMfaRequired] = useState(false);
   const [carregando, setCarregando] = useState(false);
   const [carregandoInscritos, setCarregandoInscritos] = useState(false);
   const [inscritos, setInscritos] = useState<Inscrito[]>([]);
@@ -267,12 +269,22 @@ export default function AdminPage() {
     const { data } = await supabase.auth.getSession();
     if (!data.session) return;
     try {
-      await adminRequest("?action=session");
+      const status = await (await adminRequest("?action=session")).json();
+      const { data: assurance, error } = await supabase.auth.mfa.getAuthenticatorAssuranceLevel();
+      if (error || !assurance) throw new Error("Não foi possível verificar a autenticação.");
+      if (status.mfa_required || assurance.currentLevel !== "aal2") {
+        setLogado(false); setInscritos([]); setSelecionado(null); setExclusao(null);
+        setSenha(""); setMfaRequired(true);
+        return;
+      }
+      setMfaRequired(false);
+      setSenha("");
       setLogado(true);
       carregarInscritos();
     } catch {
       await supabase.auth.signOut({ scope: "local" });
       setLogado(false);
+      setMfaRequired(false);
       setInscritos([]);
       setMensagemLogin("Acesso restrito à administração. Entre com uma conta autorizada.");
     }
@@ -281,7 +293,7 @@ export default function AdminPage() {
   useEffect(() => {
     verificarSessao();
     const { data: { subscription } } = supabase.auth.onAuthStateChange(event => {
-      if (event === "SIGNED_OUT") { setLogado(false); setInscritos([]); setSelecionado(null); setExclusao(null); }
+      if (event === "SIGNED_OUT") { setMfaRequired(false); setLogado(false); setInscritos([]); setSelecionado(null); setExclusao(null); }
     });
     return () => subscription.unsubscribe();
   }, []);
@@ -334,6 +346,7 @@ export default function AdminPage() {
     await supabase.auth.signOut();
 
     setConfirmarLogout(false);
+    setMfaRequired(false);
     setLogado(false);
     setInscritos([]);
     setSelecionado(null);
@@ -676,6 +689,8 @@ export default function AdminPage() {
 
     URL.revokeObjectURL(url);
   }
+
+  if (mfaRequired) return <AdminMfa onVerified={verificarSessao} onExit={sair} />;
 
   if (!logado) {
     return (
