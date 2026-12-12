@@ -26,6 +26,8 @@ A versão 0.3.8 acrescenta campos exclusivos da equipe: equipe_areas_interesse (
 
 Na versão 0.3.9, a pergunta de experiência/formação em saúde aparece no mesmo lugar, somente ao marcar Saúde como área de interesse. Sua resposta é exigida apenas nessa condição. Ao desmarcar Saúde, a resposta e seus detalhes são removidos do envio; o servidor também ignora esses campos sem o interesse correspondente. Inscrições já salvas são preservadas.
 
+Na versão 0.3.10, anexos exigem uma sessão administrativa válida além do token do arquivo; os links servem como referências e não como credenciais. A reserva de tentativas é transacional em registration_reserve_attempt, exclusiva de service_role, e o formulário possui limite total de bytes. Consulte docs/SEGURANCA.md para o escopo, evidências e pendências da revisão.
+
 Variáveis necessárias:
 - submit-registration e registration-file: SUPABASE_URL e SUPABASE_SERVICE_ROLE_KEY, fornecidas pelo ambiente do Supabase.
 - mercado-pago-webhook e _shared/payment.ts: variáveis MERCADO_PAGO_ACCESS_TOKEN, MERCADO_PAGO_WEBHOOK_SECRET, MERCADO_PAGO_MODE e MERCADO_PAGO_ENABLED, quando aplicáveis ao legado.

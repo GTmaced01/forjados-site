@@ -54,8 +54,8 @@ export default function RedefinirSenhaPage() {
   async function alterarSenha(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
 
-    if (!senha || senha.length < 6) {
-      setMensagem("A nova senha precisa ter pelo menos 6 caracteres.");
+    if (!senha || senha.length < 12) {
+      setMensagem("A nova senha precisa ter pelo menos 12 caracteres.");
       return;
     }
 

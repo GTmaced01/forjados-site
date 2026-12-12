@@ -49,8 +49,8 @@ jobs:
           NEXT_PUBLIC_SITE_URL: https://forjados-site-theta.vercel.app
         run: npm run build
 
-      - name: Audit production dependencies
-        run: npm audit --omit=dev --audit-level=high
+      - name: Audit all dependencies
+        run: npm audit --audit-level=moderate
 
       - name: Check pages, canonical redirects and API guards
         shell: bash

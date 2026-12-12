@@ -1,0 +1,29 @@
+# Revisão de segurança — 12/12/2026
+
+Escopo: produção FORJADOS Site (Home, formulários de participante e equipe, admin, recuperação de senha, Data API, Storage, Edge Functions, dependências). Auditoria de código e configuração, requisições HTTP não destrutivas, testes isolados e transações de teste desfeitas. Não é um pentest exaustivo nem certifica ausência de incidentes.
+
+## Evidências e correções da versão 0.3.10
+
+| Camada | Constatação | Tratamento |
+| --- | --- | --- |
+| Navegador | HTTPS/HSTS presentes; CSP e demais cabeçalhos ausentes | CSP com nonce por resposta, bloqueio de frames/plugins, no-referrer, nosniff e Permissions-Policy; páginas com nonce não armazenadas em cache. |
+| Banco | RLS ativa em 9 tabelas públicas. Leitura anônima retornava zero linhas, mas a tabela ainda tinha grant de leitura; admin podia atualizar todas as colunas | Revogação da leitura anônima e dos privilégios de escrita amplos; preserva SELECT administrativo com RLS e UPDATE apenas de pagamento_status e observacao_admin. |
+| Anexos | Três buckets privados, limite de 5 MB e tipos de arquivo permitidos. O token do link funcionava como credencial | A função registration-file agora exige JWT válido e associação atual em site_admins antes de consultar qualquer token. Admin usa requisição autenticada e foto local em blob; arquivos baixados como attachment, sem cache e sem conteúdo executável. Links antigos deixam de abrir anonimamente. |
+| Spam | Honeypot, validação do servidor e índices únicos de CPF/e-mail existentes. Limite de 8/h tinha janela entre consulta e inserção | Reserva atômica em RPC exclusiva de service_role; limite por IP e teto global de tentativas. Limita bytes antes da análise multipart; valida tipo textual e usa igualdade para busca de e-mail. O limite global reduz abuso distribuído, mas também pode esgotar a janela para usuários legítimos. |
+| Admin | Autorização real no RLS e no backend das operações administrativas; UI aceitava sessão sem confirmar associação | Confirmação de sessão administrativa no servidor antes de abrir o painel; limpeza de estado ao sair, mensagens de login/recuperação genéricas; senha nova com mínimo de 12 caracteres na interface. |
+| Exportações | Backup geral protegia fórmulas; CSV simples não | Ambos usam a mesma proteção contra fórmulas em células. Os backups baixados devem ser guardados em local protegido. |
+| Dependências | npm audit: 3 alertas moderados de ferramentas de desenvolvimento, nenhum de produção | Atualização do lockfile; auditoria após correção retorna zero vulnerabilidades conhecidas nesse conjunto de dependências. |
+| Pagamentos legados | Checkout retorna 410; webhook valida assinatura e consulta o provedor | Mantido para conciliação de pedidos antigos. |
+
+Os testes SQL validam recusa a um usuário fictício sem autorização, inclusive metadata de admin autodeclarada, privilégio por coluna e limite de tentativas, sem manter fixtures. O CI valida código, build, cabeçalhos, nonces, documentos públicos e guardas das APIs.
+
+## Ações pendentes
+
+- Auth: há uma conta administrativa e nenhum fator MFA verificado no momento da auditoria. Implementar/ativar TOTP com confirmação do proprietário e exigência AAL2 tanto no RLS quanto nas Edge Functions; verificar recuperação segura antes de tornar obrigatório.
+- Auth: cadastro público está habilitado no serviço, embora não conceda acesso administrativo. Desabilitar novos cadastros, definir mínimo de senha também no servidor e revisar limites de login e recuperação. A conexão atual não fornece edição dessas configurações.
+- Supabase Security Advisor: alerta de proteção contra senhas vazadas desativada; recurso nativo depende do plano elegível. Os avisos informativos de RLS sem políticas correspondem a tabelas internas deliberadamente inacessíveis aos papéis de navegador.
+- Vercel: firewall padrão ativo, sem regras personalizadas; proteção SSO das implantações de preview ativa. Avaliar regras WAF de registro de tráfego, revisão e bloqueio gradual sem impedir visitantes legítimos; o gateway Supabase deve ter proteção própria porque pode ser acessado diretamente.
+- Anti-bot: CAPTCHA validado no servidor, com chave privada no backend, e eventualmente confirmação de contato. Honeypot e rate limiting não substituem verificação humana; CORS também não é autenticação.
+- Monitoramento: revisar logs/alertas regularmente, configurar alertas de falhas, tentativas e alterações administrativas; planejar backup externo criptografado e teste de recuperação. Não assumir ausência de comprometimento com base em um intervalo limitado.
+- Upload: limites, assinatura inicial e controle de acesso reduzem risco; não há antivírus ou validação criptográfica da assinatura dos PDFs. Uma imagem/PDF válido pode conter conteúdo malicioso. Baixar e abrir em visualizador atualizado.
+- A revisão não comprovou configurações da conta GitHub/Vercel/Supabase (MFA dos proprietários), rotação de credenciais, cobertura integral do histórico de segredos, proteção humana contra phishing ou resistência a DDoS direcionado. Revisar essas camadas e contratar teste independente antes de considerar a segurança completa.

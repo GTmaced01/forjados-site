@@ -12,10 +12,11 @@ const teamSource = fs.readFileSync(require('node:path').resolve(__dirname, '../s
 const team = {};
 vm.runInNewContext(ts.transpileModule(teamSource, { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS } }).outputText, { exports: team });
 
-function harness({ tokenFailure = false, duplicate = '' } = {}) {
+function harness({ tokenFailure = false, duplicate = '', rateLimit = true, limiterError = false } = {}) {
   const writes = [];
   let handler;
   const client = {
+    async rpc(name, args) { writes.push({ operation: 'rpc', name, args }); return {data: rateLimit, error: limiterError ? {message: 'unavailable'} : null}; },
     from(table) {
       let matchField = '';
       const q = {
@@ -308,4 +309,24 @@ test('interesse em Saúde permite Não e descarta detalhes ocultos', async () =>
   const row = h.writes.find(x => x.table === 'inscritos').row;
   assert.equal(row.equipe_experiencia_saude, false);
   assert.equal(row.equipe_experiencia_saude_detalhes, null);
+});
+
+test('limite de tentativas recusa inscrição antes de ler dados ou armazenar anexos', async () => {
+  const h = harness({ rateLimit: false });
+  const r = await h.submit(form());
+  assert.equal(r.status, 429);
+  assert.ok(h.writes.some(x => x.name === 'registration_reserve_attempt'));
+  assert.ok(!h.writes.some(x => x.operation === 'upload' || x.table === 'inscritos'));
+});
+test('indisponibilidade do limitador bloqueia submissão', async () => {
+  const h = harness({ limiterError: true });
+  assert.equal((await h.submit(form())).status, 503);
+  assert.ok(!h.writes.some(x => x.operation === 'upload' || x.table === 'inscritos'));
+});
+test('upload excessivo é interrompido antes de armazenar qualquer documento', async () => {
+  const h = harness();
+  const data = form();
+  data.set('foto', new File([new Uint8Array(22 * 1024 * 1024)], 'grande.jpg', { type: 'image/jpeg' }));
+  assert.equal((await h.submit(data)).status, 413);
+  assert.ok(!h.writes.some(x => x.operation === 'upload' || x.table === 'inscritos'));
 });
