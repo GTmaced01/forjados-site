@@ -1,0 +1,52 @@
+name: Live security smoke check
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - '.github/workflows/live-security-smoke.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  verify-live-protection:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Raw request cannot obtain CAPTCHA proof
+        shell: bash
+        run: |
+          node --input-type=module <<'NODE'
+          import assert from 'node:assert/strict';
+          const base = 'https://forjados-site-theta.vercel.app';
+          const response = await fetch(base + '/api/registration-challenge', {
+            method: 'POST',
+            headers: {'content-type': 'application/json'},
+            body: JSON.stringify({categoria: 'participante'}),
+            signal: AbortSignal.timeout(20000)
+          });
+          const result = await response.json();
+          console.log('CAPTCHA raw request:', response.status, 'proof issued:', Boolean(result.proof));
+          assert.equal(response.status, 403);
+          assert.equal(result.proof, undefined);
+          NODE
+      - name: Public site and anonymous admin guards
+        shell: bash
+        run: |
+          node --input-type=module <<'NODE'
+          import assert from 'node:assert/strict';
+          const site = 'https://forjados-site-theta.vercel.app';
+          for (const path of ['/', '/inscricao', '/inscricaoequipe', '/admin']) {
+            const response = await fetch(site + path, {signal: AbortSignal.timeout(20000)});
+            assert.equal(response.status, 200, path);
+            console.log('OK', path);
+          }
+          const api = 'https://oxdskhrbfslrjakutoye.supabase.co/functions/v1';
+          const admin = await fetch(api + '/admin-registrations?action=backup', {signal: AbortSignal.timeout(20000)});
+          assert.equal(admin.status, 401);
+          const form = new FormData();
+          form.set('categoria','participante');
+          const submission = await fetch(api + '/submit-registration', {method:'POST',body:form,signal:AbortSignal.timeout(20000)});
+          console.log('Direct incomplete submission without proof:', submission.status);
+          assert.ok([400,403].includes(submission.status), 'Incomplete submission must be denied');
+          NODE
