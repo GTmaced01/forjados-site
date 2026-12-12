@@ -12,15 +12,15 @@ export type BackupManifest = {
   registrations: Record<string, unknown>[];
   files: BackupFile[];
 };
-export function registrationsCsv(rows: Record<string, unknown>[]) {
-  const columns = Array.from(new Set(rows.flatMap(row => Object.keys(row))));
-  function cell(value: unknown) {
+export function csvCell(value: unknown) {
     let text = value === null || value === undefined ? "" :
       typeof value === "object" ? JSON.stringify(value) : String(value);
     if (/^[\s]*[=+\-@]/.test(text)) text = "'" + text;
     return '"' + text.replaceAll('"', '""') + '"';
-  }
-  return "\uFEFF" + [columns.map(cell).join(";"), ...rows.map(row => columns.map(key => cell(row[key])).join(";"))].join("\r\n");
+}
+export function registrationsCsv(rows: Record<string, unknown>[]) {
+  const columns = Array.from(new Set(rows.flatMap(row => Object.keys(row))));
+  return "\uFEFF" + [columns.map(csvCell).join(";"), ...rows.map(row => columns.map(key => csvCell(row[key])).join(";"))].join("\r\n");
 }
 export async function buildBackup(
   manifest: BackupManifest,

@@ -36,7 +36,7 @@ function allowed(req: Request) {
   try {
     const url = new URL(origin);
     return url.protocol === 'https:' && (url.hostname === 'forjados-site-theta.vercel.app' ||
-      url.hostname.endsWith('-medeiros-dev1.vercel.app'));
+      url.hostname === 'forjados-site-medeiros-dev1.vercel.app' || /^forjados-site-[a-z0-9-]+-medeiros-dev1\.vercel\.app$/.test(url.hostname));
   } catch { return false; }
 }
 function json(req: Request, value: unknown, status = 200) {
@@ -125,6 +125,7 @@ Deno.serve(async req => {
     const url = new URL(req.url);
     if (req.method === 'GET') {
       const action = url.searchParams.get('action');
+      if (action === 'session') return json(req, { ok: true });
       if (action === 'pending') {
         const jobs = await readAll('registration_deletion_jobs', 'registration_id,created_at', 'registration_id', true);
         return json(req, { jobs });
@@ -158,7 +159,8 @@ Deno.serve(async req => {
         const downloaded = await db.storage.from(file.bucket).download(file.object);
         if (downloaded.error || !downloaded.data) throw new RequestError('Um anexo não pôde ser baixado. O backup não foi concluído.', 409);
         return new Response(downloaded.data.stream(), { headers: {
-          ...headers(req), 'Content-Type': downloaded.data.type || 'application/octet-stream',
+          ...headers(req), 'Content-Type': ['image/jpeg','image/png','image/webp','application/pdf'].includes(downloaded.data.type) ? downloaded.data.type : 'application/octet-stream',
+          'Content-Security-Policy': "default-src 'none'; sandbox",
           'Content-Disposition': 'attachment; filename="' + file.archive_path.split('/').pop() + '"',
         } });
       }

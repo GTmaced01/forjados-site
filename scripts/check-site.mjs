@@ -24,6 +24,17 @@ for (const path of pages) {
   assert.equal(response.status, 200, path);
   assert.match(response.headers.get('content-type') || '', /text\/html/, path);
   const html = await response.text();
+  assert.equal(response.headers.get('x-frame-options'), 'DENY', path);
+  assert.equal(response.headers.get('x-content-type-options'), 'nosniff', path);
+  assert.equal(response.headers.get('referrer-policy'), 'no-referrer', path);
+  const policy = response.headers.get('content-security-policy') || '';
+  const nonce = /'nonce-([^']+)'/.exec(policy)?.[1];
+  assert.ok(nonce && policy.includes("'strict-dynamic'") && policy.includes("frame-ancestors 'none'") && policy.includes("object-src 'none'"), path + ': CSP');
+  assert.ok(!/script-src[^;]*'unsafe-inline'/.test(policy), path + ': no unrestricted inline scripts');
+  const scripts = [...html.matchAll(/<script\b[^>]*>/g)];
+  assert.ok(scripts.length && scripts.every(match => match[0].includes('nonce="' + nonce + '"') || /type="application\/ld\+json"/.test(match[0])), path + ': script nonces');
+  assert.match(response.headers.get('cache-control') || '', /no-store/, path + ': nonce responses must not be cached');
+  if (path.startsWith('/admin') || path === '/inscricaoequipe') assert.match(response.headers.get('x-robots-tag') || '', /noindex/, path);
   if (path === '/inscricao' || path === '/inscricao-segura' || path === '/inscricaoequipe') {
     for (const field of ['nome', 'cpf', 'foto', 'sexo', 'aceitou_termo', 'aceitou_politica']) {
       assert.ok(html.includes('name="' + field + '"'), path + ': ' + field);

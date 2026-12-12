@@ -6,7 +6,7 @@ const SUPABASE_URL = Deno.env.get('SUPABASE_URL') || '';
 const SUPABASE_SERVICE_ROLE_KEY = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') || '';
 const FILE_PROXY_BASE = `${SUPABASE_URL}/functions/v1/registration-file?token=`;
 const MAX_FILE_SIZE = 5 * 1024 * 1024;
-const MAX_ATTEMPTS_PER_HOUR = 8;
+const MAX_REQUEST_SIZE = 21 * 1024 * 1024; // Four legacy/current 5 MB documents plus multipart overhead.
 
 const supabase = createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, {
   auth: { persistSession: false, autoRefreshToken: false },
@@ -21,9 +21,9 @@ function allowedOrigin(origin: string) {
     const url = new URL(origin);
     return (
       url.protocol === 'https:' &&
-      (url.hostname === 'forjados-site.vercel.app' ||
-        url.hostname === 'forjados-site-theta.vercel.app' ||
-        url.hostname.endsWith('-medeiros-dev1.vercel.app'))
+      (url.hostname === 'forjados-site-theta.vercel.app' ||
+        url.hostname === 'forjados-site-medeiros-dev1.vercel.app' ||
+        /^forjados-site-[a-z0-9-]+-medeiros-dev1\.vercel\.app$/.test(url.hostname))
     );
   } catch {
     return false;
@@ -55,6 +55,7 @@ function jsonResponse(request: Request, body: unknown, status = 200) {
 }
 
 function cleanText(value: FormDataEntryValue | null, maxLength: number, required = false) {
+  if (value !== null && typeof value !== 'string') throw new Error('Informe um valor de texto válido.');
   const text = String(value ?? '').replace(/\u0000/g, '').trim();
   if (required && !text) throw new Error('Campo obrigatório não preenchido.');
   if (text.length > maxLength) throw new Error('Um dos campos excede o tamanho permitido.');
@@ -197,24 +198,33 @@ async function enforceRateLimit(request: Request) {
   }
 
   const ipHash = await hmacHex(secretRow.secret_value, getClientIp(request));
-  const oneHourAgo = new Date(Date.now() - 60 * 60 * 1000).toISOString();
+  const { data, error } = await supabase.rpc('registration_reserve_attempt', { p_hash: ipHash });
+  if (error || typeof data !== 'boolean') throw new Error('Rate limiter indisponível.');
+  return data;
+}
 
-  const { count, error: countError } = await supabase
-    .from('registration_submission_attempts')
-    .select('id', { count: 'exact', head: true })
-    .eq('ip_hash', ipHash)
-    .gte('created_at', oneHourAgo);
-
-  if (countError) throw new Error('Rate limiter indisponível.');
-  if ((count || 0) >= MAX_ATTEMPTS_PER_HOUR) return false;
-
-  const { error: insertError } = await supabase
-    .from('registration_submission_attempts')
-    .insert({ ip_hash: ipHash });
-
-  if (insertError) throw new Error('Rate limiter indisponível.');
-
-  return true;
+class RequestTooLarge extends Error {}
+async function boundedFormData(request: Request) {
+  if (Number(request.headers.get('content-length') || '0') > MAX_REQUEST_SIZE) throw new RequestTooLarge();
+  const reader = request.body?.getReader();
+  if (!reader) throw new Error('Informe os dados do formulário.');
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  try {
+    for (;;) {
+      const result = await reader.read();
+      if (result.done) break;
+      total += result.value.byteLength;
+      if (total > MAX_REQUEST_SIZE) { await reader.cancel(); throw new RequestTooLarge(); }
+      chunks.push(result.value);
+    }
+  } finally { reader.releaseLock(); }
+  const bytes = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) { bytes.set(chunk, offset); offset += chunk.byteLength; }
+  const form = await new Response(bytes, { headers: { 'Content-Type': request.headers.get('content-type') || '' } }).formData();
+  if (Array.from(form).length > 80) throw new Error('Informe apenas os campos do formulário.');
+  return form;
 }
 
 async function uploadFile(
@@ -276,7 +286,7 @@ Deno.serve(async (request) => {
       );
     }
   } catch (error) {
-    console.error(error);
+    console.error('Registration rate limiter unavailable');
     return jsonResponse(request, { ok: false, error: 'Serviço temporariamente indisponível.' }, 503);
   }
 
@@ -284,7 +294,7 @@ Deno.serve(async (request) => {
   let registrationId = '';
 
   try {
-    const form = await request.formData();
+    const form = await boundedFormData(request);
 
     // Honeypot for simple automated submissions.
     if (readText(form, 'website', 200, false)) {
@@ -354,7 +364,7 @@ Deno.serve(async (request) => {
     const { data: emailExisting, error: emailError } = await supabase
       .from('inscritos')
       .select('id')
-      .ilike('email', email)
+      .eq('email', email)
       .limit(1);
     if (emailError) throw new Error('Não foi possível validar a inscrição.');
     if (emailExisting && emailExisting.length > 0) throw new FieldError('email', 'Já existe uma inscrição para este e-mail.');
@@ -491,8 +501,9 @@ Deno.serve(async (request) => {
 
     return jsonResponse(request, { ok: true, registration_id: registrationId }, 201);
   } catch (error) {
+    if (error instanceof RequestTooLarge) return jsonResponse(request, { ok: false, error: 'Envio muito grande. Confira o tamanho dos anexos.' }, 413);
     const message = error instanceof Error ? error.message : 'Erro inesperado ao enviar inscrição.';
-    console.error('Falha na inscrição:', message);
+    console.error('Falha na inscrição:', error instanceof FieldError ? 'validation' : 'submission');
     await cleanup(uploaded, registrationId || undefined);
 
     const clientError = error instanceof FieldError || [

@@ -3,6 +3,8 @@
 import { useEffect, useState } from "react";
 import { supabase } from "../lib/supabase";
 import DeleteRegistrationDialog from "./_components/DeleteRegistrationDialog";
+import { PrivateAttachment, PrivatePhoto } from "./_components/PrivateAttachment";
+import { csvCell } from "../lib/backup";
 import type { BackupManifest } from "../lib/backup";
 import { isHostChurch } from "../../supabase/functions/_shared/church";
 import { TEAM_AREAS } from "../../supabase/functions/_shared/team";
@@ -263,15 +265,25 @@ export default function AdminPage() {
 
   async function verificarSessao() {
     const { data } = await supabase.auth.getSession();
-
-    if (data.session) {
+    if (!data.session) return;
+    try {
+      await adminRequest("?action=session");
       setLogado(true);
       carregarInscritos();
+    } catch {
+      await supabase.auth.signOut({ scope: "local" });
+      setLogado(false);
+      setInscritos([]);
+      setMensagemLogin("Acesso restrito à administração. Entre com uma conta autorizada.");
     }
   }
 
   useEffect(() => {
     verificarSessao();
+    const { data: { subscription } } = supabase.auth.onAuthStateChange(event => {
+      if (event === "SIGNED_OUT") { setLogado(false); setInscritos([]); setSelecionado(null); setExclusao(null); }
+    });
+    return () => subscription.unsubscribe();
   }, []);
 
   async function recuperarSenha() {
@@ -290,7 +302,7 @@ export default function AdminPage() {
     setCarregando(false);
 
     if (error) {
-      setMensagemLogin("Erro ao solicitar recuperação: " + error.message);
+      setMensagemLogin("Se este e-mail estiver cadastrado como admin, você receberá um link para redefinir a senha.");
       return;
     }
 
@@ -311,12 +323,11 @@ export default function AdminPage() {
     setCarregando(false);
 
     if (error) {
-      alert("Erro ao entrar: " + error.message);
+      setMensagemLogin("Não foi possível entrar. Confira suas credenciais ou tente novamente em alguns minutos.");
       return;
     }
 
-    setLogado(true);
-    carregarInscritos();
+    await verificarSessao();
   }
 
   async function sair() {
@@ -325,6 +336,8 @@ export default function AdminPage() {
     setConfirmarLogout(false);
     setLogado(false);
     setInscritos([]);
+    setSelecionado(null);
+    setExclusao(null);
     setEmail("");
     setSenha("");
     setMensagemLogin("");
@@ -431,7 +444,7 @@ export default function AdminPage() {
       mensagem
     )}`;
 
-    window.open(link, "_blank");
+    window.open(link, "_blank", "noopener,noreferrer");
   }
 
   function classeStatus(status: string) {
@@ -600,7 +613,7 @@ export default function AdminPage() {
     const conteudo = [cabecalho, ...linhas]
       .map((linha) =>
         linha
-          .map((campo) => `"${String(campo || "").replaceAll('"', '""')}"`)
+          .map(csvCell)
           .join(";")
       )
       .join("\n");
@@ -697,7 +710,7 @@ export default function AdminPage() {
               placeholder="E-mail"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
-              autoComplete="off"
+              autoComplete="username"
               className="w-full bg-[#0B0B0B] border border-[#2A2A2A] rounded-2xl px-5 py-4 outline-none focus:border-[#C79A4A]"
             />
 
@@ -706,7 +719,7 @@ export default function AdminPage() {
               placeholder="Senha"
               value={senha}
               onChange={(e) => setSenha(e.target.value)}
-              autoComplete="off"
+              autoComplete="current-password"
               className="w-full bg-[#0B0B0B] border border-[#2A2A2A] rounded-2xl px-5 py-4 outline-none focus:border-[#C79A4A]"
             />
 
@@ -1086,18 +1099,7 @@ export default function AdminPage() {
                     >
                       <td className="p-4">
                         {item.foto_url ? (
-                          <a
-                            href={item.foto_url}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="block"
-                          >
-                            <img
-                              src={item.foto_url}
-                              alt={item.nome}
-                              className="w-16 h-16 rounded-2xl object-cover border border-[#C79A4A] cursor-pointer"
-                            />
-                          </a>
+                          <PrivatePhoto url={item.foto_url} alt={item.nome} className="w-16 h-16 rounded-2xl object-cover border border-[#C79A4A] cursor-pointer" />
                         ) : (
                           <span className="text-gray-500">Sem foto</span>
                         )}
@@ -1198,14 +1200,9 @@ export default function AdminPage() {
 
                       <td className="p-4">
                         {item.comprovante_url ? (
-                          <a
-                            href={item.comprovante_url}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="bg-[#C79A4A] hover:bg-yellow-600 text-black px-4 py-2 rounded-xl font-black inline-block transition-all"
-                          >
+                          <PrivateAttachment url={item.comprovante_url} className="bg-[#C79A4A] hover:bg-yellow-600 text-black px-4 py-2 rounded-xl font-black inline-block transition-all">
                             Abrir
-                          </a>
+                          </PrivateAttachment>
                         ) : (
                           <span className="text-gray-500">Sem comprovante</span>
                         )}
@@ -1214,14 +1211,9 @@ export default function AdminPage() {
                       <td className="p-4">
                         {ehMenor ? (
                           item.autorizacao_menor_url ? (
-                            <a
-                              href={item.autorizacao_menor_url}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              className="bg-[#C79A4A] hover:bg-yellow-600 text-black px-4 py-2 rounded-xl font-black inline-block transition-all"
-                            >
+                            <PrivateAttachment url={item.autorizacao_menor_url} className="bg-[#C79A4A] hover:bg-yellow-600 text-black px-4 py-2 rounded-xl font-black inline-block transition-all">
                               Abrir
-                            </a>
+                            </PrivateAttachment>
                           ) : (
                             <span className="text-red-400 font-bold">
                               Pendente
@@ -1233,7 +1225,7 @@ export default function AdminPage() {
                       </td>
 
                       <td className="p-4">
-                        {item.autorizacao_pastoral_url ? <a href={item.autorizacao_pastoral_url} target="_blank" rel="noopener noreferrer" className="inline-block rounded-xl bg-[#C79A4A] px-4 py-2 font-black text-black hover:bg-yellow-600">Abrir pastoral</a> : <span className="text-sm text-gray-400">{statusPastoral(item)}</span>}
+                        {item.autorizacao_pastoral_url ? <PrivateAttachment url={item.autorizacao_pastoral_url} className="inline-block rounded-xl bg-[#C79A4A] px-4 py-2 font-black text-black hover:bg-yellow-600">Abrir pastoral</PrivateAttachment> : <span className="text-sm text-gray-400">{statusPastoral(item)}</span>}
                       </td>
 
                       <td className="p-4">
@@ -1409,18 +1401,7 @@ function FichaCompleta({
         <div className="grid lg:grid-cols-[260px_1fr] gap-8">
           <aside>
             {item.foto_url ? (
-              <a
-                href={item.foto_url}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="block"
-              >
-                <img
-                  src={item.foto_url}
-                  alt={item.nome}
-                  className="w-full max-w-[260px] h-[260px] rounded-[28px] object-cover border border-[#C79A4A] cursor-pointer"
-                />
-              </a>
+              <PrivatePhoto url={item.foto_url} alt={item.nome} className="w-full max-w-[260px] h-[260px] rounded-[28px] object-cover border border-[#C79A4A] cursor-pointer" />
             ) : (
               <div className="w-full max-w-[260px] h-[260px] rounded-[28px] bg-[#090909] border border-[#2A2A2A] flex items-center justify-center text-gray-500">
                 Sem foto
@@ -1513,25 +1494,15 @@ function FichaCompleta({
 
             <div className="mt-4 space-y-3">
               {item.comprovante_url && (
-                <a
-                  href={item.comprovante_url}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="block text-center bg-[#C79A4A] hover:bg-yellow-600 text-black px-4 py-3 rounded-xl font-black transition-all"
-                >
+                <PrivateAttachment url={item.comprovante_url} className="block text-center bg-[#C79A4A] hover:bg-yellow-600 text-black px-4 py-3 rounded-xl font-black transition-all">
                   Abrir comprovante
-                </a>
+                </PrivateAttachment>
               )}
 
               {item.autorizacao_menor_url && (
-                <a
-                  href={item.autorizacao_menor_url}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="block text-center bg-[#C79A4A] hover:bg-yellow-600 text-black px-4 py-3 rounded-xl font-black transition-all"
-                >
+                <PrivateAttachment url={item.autorizacao_menor_url} className="block text-center bg-[#C79A4A] hover:bg-yellow-600 text-black px-4 py-3 rounded-xl font-black transition-all">
                   Abrir autorização
-                </a>
+                </PrivateAttachment>
               )}
             </div>
           </aside>
@@ -1792,14 +1763,9 @@ function Anexo({
       <p className="text-gray-500 text-sm mb-3">{titulo}</p>
 
       {url ? (
-        <a
-          href={url}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="inline-block bg-[#C79A4A] hover:bg-yellow-600 text-black px-4 py-2 rounded-xl font-black transition-all"
-        >
+        <PrivateAttachment url={url} className="inline-block bg-[#C79A4A] hover:bg-yellow-600 text-black px-4 py-2 rounded-xl font-black transition-all">
           {textoBotao}
-        </a>
+        </PrivateAttachment>
       ) : (
         <p className="text-gray-400 font-bold">{textoVazio}</p>
       )}

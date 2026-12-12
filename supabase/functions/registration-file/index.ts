@@ -16,9 +16,8 @@ function corsHeaders(request: Request) {
     if (
       url &&
       url.protocol === 'https:' &&
-      (url.hostname === 'forjados-site.vercel.app' ||
-        url.hostname === 'forjados-site-theta.vercel.app' ||
-        url.hostname.endsWith('-medeiros-dev1.vercel.app'))
+      (url.hostname === 'forjados-site-theta.vercel.app' ||
+        url.hostname === 'forjados-site-medeiros-dev1.vercel.app' || /^forjados-site-[a-z0-9-]+-medeiros-dev1\.vercel\.app$/.test(url.hostname))
     ) {
       allowedOrigin = origin;
     }
@@ -30,7 +29,7 @@ function corsHeaders(request: Request) {
     ? {
         'Access-Control-Allow-Origin': allowedOrigin,
         'Access-Control-Allow-Methods': 'GET,OPTIONS',
-        'Access-Control-Allow-Headers': 'content-type',
+        'Access-Control-Allow-Headers': 'content-type,authorization,apikey,x-client-info',
         Vary: 'Origin',
       }
     : {};
@@ -54,6 +53,7 @@ function safeFilename(value: string) {
 }
 
 Deno.serve(async (request) => {
+  if (request.headers.has('origin') && !Object.keys(corsHeaders(request)).length) return errorResponse(request, 'Origem não permitida.', 403);
   if (request.method === 'OPTIONS') {
     return new Response(null, { status: 204, headers: corsHeaders(request) });
   }
@@ -72,6 +72,15 @@ Deno.serve(async (request) => {
   if (!/^[A-Za-z0-9_-]{40,160}$/.test(token)) {
     return errorResponse(request, 'Arquivo não encontrado.', 404);
   }
+
+  // File tokens are identifiers, never standalone credentials.
+  const bearer = /^Bearer\s+(\S+)$/i.exec(request.headers.get('authorization') || '');
+  if (!bearer) return errorResponse(request, 'Acesso restrito à administração.', 401);
+  const user = await supabase.auth.getUser(bearer[1]);
+  if (user.error || !user.data.user) return errorResponse(request, 'Sessão inválida.', 401);
+  const admin = await supabase.from('site_admins').select('user_id').eq('user_id', user.data.user.id).maybeSingle();
+  if (admin.error) return errorResponse(request, 'Serviço indisponível.', 503);
+  if (!admin.data) return errorResponse(request, 'Acesso restrito à administração.', 403);
 
   const { data: access, error: accessError } = await supabase
     .from('registration_file_tokens')
@@ -102,16 +111,15 @@ Deno.serve(async (request) => {
   }
 
   const contentType = file.type || 'application/octet-stream';
-  const disposition = contentType.startsWith('image/') || contentType === 'application/pdf'
-    ? 'inline'
-    : 'attachment';
+  const safeType = ['image/jpeg', 'image/png', 'image/webp', 'application/pdf'].includes(contentType) ? contentType : 'application/octet-stream';
 
   return new Response(file.stream(), {
     status: 200,
     headers: {
-      'Content-Type': contentType,
+      'Content-Type': safeType,
       'Content-Length': String(file.size),
-      'Content-Disposition': `${disposition}; filename="${safeFilename(access.object_name)}"`,
+      'Content-Disposition': `attachment; filename="${safeFilename(access.object_name)}"`,
+      'Content-Security-Policy': "default-src 'none'; sandbox",
       'Cache-Control': 'private, no-store, max-age=0',
       'Pragma': 'no-cache',
       'X-Content-Type-Options': 'nosniff',
