@@ -12,6 +12,7 @@ export function proxy(request: NextRequest) {
     "font-src 'self'",
     "connect-src 'self' " + supabase.origin + " " + supabase.origin.replace(/^https:/, "wss:") + (dev ? " ws: http://localhost:*" : ""),
     "media-src 'self' blob:",
+    "worker-src 'self' blob:",
     "object-src 'none'",
     "base-uri 'self'",
     "form-action 'self'",

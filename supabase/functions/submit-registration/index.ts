@@ -1,6 +1,7 @@
 import { createClient } from 'npm:@supabase/supabase-js@2.110.2';
 import { requiresPastoralAuthorization } from '../_shared/church.ts';
 import { parseTeamDetails } from '../_shared/team.ts';
+import { verifyRegistrationProof } from '../_shared/registration-proof.ts';
 
 const SUPABASE_URL = Deno.env.get('SUPABASE_URL') || '';
 const SUPABASE_SERVICE_ROLE_KEY = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') || '';
@@ -36,7 +37,7 @@ function corsHeaders(request: Request) {
     ? {
         'Access-Control-Allow-Origin': origin,
         'Access-Control-Allow-Methods': 'POST,OPTIONS',
-        'Access-Control-Allow-Headers': 'content-type,authorization,apikey,x-client-info',
+        'Access-Control-Allow-Headers': 'content-type,authorization,apikey,x-client-info,x-registration-proof',
         Vary: 'Origin',
       }
     : {};
@@ -290,6 +291,23 @@ Deno.serve(async (request) => {
     return jsonResponse(request, { ok: false, error: 'Serviço temporariamente indisponível.' }, 503);
   }
 
+  // A signed, single-use proof is mandatory even when the Edge Function is called directly.
+  const token = request.headers.get('x-registration-proof') || '';
+  const denied = () => jsonResponse(request, { ok: false, error: 'Verificação de segurança necessária. Atualize a página e tente novamente.' }, 403);
+  if (!token || token.length > 160) return denied();
+  let proof;
+  try {
+    const { data: row, error } = await supabase.from('site_runtime_secrets').select('secret_value').eq('secret_name', 'registration_captcha').maybeSingle();
+    if (error || !row?.secret_value) throw new Error('Challenge secret unavailable');
+    proof = await verifyRegistrationProof(row.secret_value, token);
+    if (!proof) return denied();
+    const consumed = await supabase.rpc('registration_consume_challenge', { p_nonce: proof.nonce, p_expires_at: new Date(proof.expiresAt).toISOString() });
+    if (consumed.error || typeof consumed.data !== 'boolean') throw new Error('Challenge replay guard unavailable');
+    if (!consumed.data) return denied();
+  } catch {
+    return jsonResponse(request, { ok: false, error: 'Verificação de segurança temporariamente indisponível.' }, 503);
+  }
+
   const uploaded: UploadRecord[] = [];
   let registrationId = '';
 
@@ -304,6 +322,7 @@ Deno.serve(async (request) => {
     const categoria = readText(form, 'categoria', 20) || 'participante';
     if (!['participante', 'equipe'].includes(categoria)) throw new Error('Informe uma categoria válida.');
 
+    if (categoria !== proof.category) return denied();
     const teamDetails = parseTeamDetails(form, categoria, form.get('form_version') === '4');
     const teamError = Object.entries(teamDetails.errors)[0];
     if (teamError) throw new FieldError(teamError[0], teamError[1]);

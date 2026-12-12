@@ -130,6 +130,8 @@ test('dados válidos da equipe enviam sexo sem gravidez oculta e mostram duplici
   fillValid(view);
   let submitted;
   globalThis.fetch = async (_url, init) => {
+    if (_url === '/api/registration-challenge') return { ok: true, json: async () => ({ proof: 'proof-test' }) };
+    assert.equal(init.headers['X-Registration-Proof'], 'proof-test');
     submitted = init.body;
     return { ok: false, json: async () => ({ ok: false, error: 'Já existe uma inscrição para este CPF.', field_errors: { cpf: 'Já existe uma inscrição para este CPF.' } }) };
   };
@@ -187,6 +189,8 @@ test('autorização pastoral válida é enviada e formulário é reiniciado apó
   fireEvent.change(field(view, 'autorizacao_pastoral'), { target: { files: [document] } });
   let submitted;
   globalThis.fetch = async (_url, init) => {
+    if (_url === '/api/registration-challenge') return { ok: true, json: async () => ({ proof: 'proof-test' }) };
+    assert.equal(init.headers['X-Registration-Proof'], 'proof-test');
     submitted = init.body;
     return { ok: true, json: async () => ({ ok: true }) };
   };
@@ -252,7 +256,7 @@ test('inscrição de equipe envia seleções múltiplas e detalhes de saúde e l
   change(view, 'equipe_experiencia_saude', 'sim');
   change(view, 'equipe_experiencia_saude_detalhes', 'Técnico em enfermagem');
   let submitted;
-  globalThis.fetch = async (_url, init) => { submitted = init.body; return { ok: true, json: async () => ({ ok: true }) }; };
+  globalThis.fetch = async (_url, init) => { if (_url === '/api/registration-challenge') return { ok: true, json: async () => ({ proof: 'proof-test' }) }; assert.equal(init.headers['X-Registration-Proof'], 'proof-test'); submitted = init.body; return { ok: true, json: async () => ({ ok: true }) }; };
   await act(async () => { fireEvent.submit(view.container.querySelector('form')); });
   assert.deepEqual(submitted.getAll('equipe_areas_interesse'), ['cozinha', 'saude', 'outros']);
   assert.equal(submitted.get('equipe_area_outros'), 'Apoio musical');
@@ -287,4 +291,17 @@ test('saúde só aparece ao marcar Saúde, mantém a posição e limpa a respost
   fireEvent.click(view.getByRole('checkbox', { name: 'Saúde' }));
   assert.equal(field(view, 'equipe_experiencia_saude').value, '');
   assert.equal(field(view, 'equipe_experiencia_saude_detalhes'), null);
+});
+
+test('CAPTCHA rejection preserves the form and never sends sensitive data or files', async () => {
+  const view = render(React.createElement(RegistrationForm, { categoria: 'participante' }));
+  fillValid(view);
+  let calls = [];
+  globalThis.fetch = async (url, init) => { calls.push({url,body:init.body}); return {ok:false,json:async()=>({error:'Verificação não confirmada.'})}; };
+  await act(async()=>fireEvent.submit(view.container.querySelector('form')));
+  assert.equal(calls.length,1);
+  assert.equal(calls[0].url,'/api/registration-challenge');
+  assert.deepEqual(JSON.parse(calls[0].body),{categoria:'participante'});
+  assert.equal(field(view,'nome').value,'Teste isolado');
+  assert.ok(view.getByText('Verificação não confirmada.'));
 });
