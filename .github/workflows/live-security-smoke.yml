@@ -48,5 +48,5 @@ jobs:
           form.set('categoria','participante');
           const submission = await fetch(api + '/submit-registration', {method:'POST',body:form,signal:AbortSignal.timeout(20000)});
           console.log('Direct incomplete submission without proof:', submission.status);
-          assert.ok([400,403].includes(submission.status), 'Incomplete submission must be denied');
+          assert.equal(submission.status, 403, 'Submission without verified CAPTCHA must be denied');
           NODE
