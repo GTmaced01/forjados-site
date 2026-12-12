@@ -12,17 +12,21 @@ const teamSource = fs.readFileSync(require('node:path').resolve(__dirname, '../s
 const team = {};
 vm.runInNewContext(ts.transpileModule(teamSource, { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS } }).outputText, { exports: team });
 
+const proofModule = {};
+vm.runInNewContext(ts.transpileModule(fs.readFileSync(require('node:path').resolve(__dirname, '../supabase/functions/_shared/registration-proof.ts'), 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS } }).outputText, { exports: proofModule, crypto, TextEncoder, Uint8Array });
+const proofSecret = 'a'.repeat(64);
 function harness({ tokenFailure = false, duplicate = '', rateLimit = true, limiterError = false } = {}) {
   const writes = [];
   let handler;
+  const consumed = new Set();
   const client = {
-    async rpc(name, args) { writes.push({ operation: 'rpc', name, args }); return {data: rateLimit, error: limiterError ? {message: 'unavailable'} : null}; },
+    async rpc(name, args) { writes.push({ operation: 'rpc', name, args }); if(name==='registration_consume_challenge'){ const prior=consumed.has(args.p_nonce); consumed.add(args.p_nonce);return {data:!prior,error:null}; } return {data: rateLimit, error: limiterError ? {message: 'unavailable'} : null}; },
     from(table) {
       let matchField = '';
       const q = {
         select() { return q; }, eq(field) { matchField = field; return q; }, gte() { return q; }, ilike(field) { matchField = field; return q; },
         limit() { return Promise.resolve({ data: duplicate === matchField ? [{ id: 'existing' }] : [], error: null }); },
-        maybeSingle() { return Promise.resolve({ data: { secret_value: 'mock-secret' }, error: null }); },
+        maybeSingle() { return Promise.resolve({ data: { secret_value: proofSecret }, error: null }); },
         insert(row) {
           writes.push({ operation: 'insert', table, row });
           return Promise.resolve({ error: tokenFailure && table === 'registration_file_tokens' ? { message: 'mock failure' } : null });
@@ -41,13 +45,15 @@ function harness({ tokenFailure = false, duplicate = '', rateLimit = true, limit
     createClient: () => client,
     requiresPastoralAuthorization: church.requiresPastoralAuthorization,
     parseTeamDetails: team.parseTeamDetails,
+    verifyRegistrationProof: proofModule.verifyRegistrationProof,
     Deno: { env: { get: (name) => name === 'SUPABASE_URL' ? 'https://example.supabase.co' : 'mock-secret' }, serve: (fn) => { handler = fn; } },
     crypto: globalThis.crypto, File, Request, Response, FormData, TextEncoder, URL, Uint8Array,
     console: { error() {} },
   });
-  return { writes, submit: (body) => handler(new Request('https://example.supabase.co/submit-registration', {
-    method: 'POST', body, headers: { Origin: 'https://forjados-site-theta.vercel.app' },
-  })) };
+  return { writes, submit: async (body, proof) => {
+    if (proof === undefined) proof = await proofModule.issueRegistrationProof(proofSecret, body.get('categoria') === 'equipe' ? 'equipe' : 'participante');
+    return handler(new Request('https://example.supabase.co/submit-registration', { method: 'POST', body, headers: { Origin: 'https://forjados-site-theta.vercel.app', ...(proof ? {'X-Registration-Proof':proof} : {}) } }));
+  } };
 }
 
 function form(options = {}) {
@@ -329,4 +335,19 @@ test('upload excessivo é interrompido antes de armazenar qualquer documento', a
   data.set('foto', new File([new Uint8Array(22 * 1024 * 1024)], 'grande.jpg', { type: 'image/jpeg' }));
   assert.equal((await h.submit(data)).status, 413);
   assert.ok(!h.writes.some(x => x.operation === 'upload' || x.table === 'inscritos'));
+});
+
+test('CAPTCHA proof is required, authentic, current, category-bound and single-use', async () => {
+  const h = harness();
+  const expired = await proofModule.issueRegistrationProof(proofSecret,'participante',Date.now()-301000);
+  const wrong = await proofModule.issueRegistrationProof('b'.repeat(64),'participante');
+  const otherCategory = await proofModule.issueRegistrationProof(proofSecret,'equipe');
+  for(const proof of ['', 'malformed', expired, wrong, otherCategory]){
+    assert.equal((await h.submit(form(), proof)).status,403);
+  }
+  assert.ok(!h.writes.some(x=>x.operation==='upload'||x.table==='inscritos'));
+  const proof=await proofModule.issueRegistrationProof(proofSecret,'participante');
+  assert.equal((await h.submit(form(),proof)).status,201);
+  assert.equal((await h.submit(form(),proof)).status,403);
+  assert.equal(h.writes.filter(x=>x.table==='inscritos'&&x.operation==='insert').length,1);
 });

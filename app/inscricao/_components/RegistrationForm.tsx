@@ -119,7 +119,13 @@ export function RegistrationForm({ categoria = "participante" }: { categoria?: "
     if (SUBMIT_URL.startsWith("undefined")) { setMensagem("Serviço de inscrição indisponível. Tente novamente mais tarde."); return; }
     setCarregando(true);
     try {
-      const response = await fetch(SUBMIT_URL, { method: "POST", body: dados, headers: { Accept: "application/json" } });
+      const challenge = await fetch("/api/registration-challenge", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ categoria }) });
+      const security = await challenge.json().catch(() => null);
+      if (!challenge.ok || typeof security?.proof !== "string") {
+        setMensagem(security?.error || "Não foi possível confirmar a verificação de segurança. Tente novamente.");
+        return;
+      }
+      const response = await fetch(SUBMIT_URL, { method: "POST", body: dados, headers: { Accept: "application/json", "X-Registration-Proof": security.proof } });
       const payload = await response.json().catch(() => null) as { ok?: boolean; error?: string; field_errors?: FieldErrors } | null;
       if (!response.ok || !payload?.ok) {
         if (payload?.field_errors) {
@@ -261,6 +267,7 @@ export function RegistrationForm({ categoria = "participante" }: { categoria?: "
                 {carregando && <span className="h-5 w-5 animate-spin rounded-full border-4 border-black/20 border-t-black" />}
                 {carregando ? "ENVIANDO INSCRIÇÃO..." : "FINALIZAR INSCRIÇÃO"}
               </button>
+              <p className="text-center text-sm text-gray-400 mt-3">Verificação de segurança automática contra robôs.</p>
             </fieldset>
           </form>
         </section>
