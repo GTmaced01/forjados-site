@@ -15,6 +15,7 @@ const nextConfig = {
       { source: '/admin/:path*', headers: [
         { key: 'X-Robots-Tag', value: 'noindex, nofollow, noarchive' },
       ] },
+      { source: '/equipe', headers: [{ key: 'X-Robots-Tag', value: 'noindex, nofollow, noarchive' }] },
       { source: '/inscricaoequipe', headers: [{ key: 'X-Robots-Tag', value: 'noindex, nofollow, noarchive' }] },
     ];
   },
