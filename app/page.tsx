@@ -1,6 +1,8 @@
 "use client";
 
 import SiteFooter from "./_components/SiteFooter";
+import EditionCountdown from "./_components/EditionCountdown";
+import { EDITION_DATE_LABEL } from "./lib/edition";
 
 import Image from "next/image";
 import Link from "next/link";
@@ -57,6 +59,10 @@ const faqItems = [
     question: "Como faço minha inscrição?",
     answer:
       "Preencha a ficha de inscrição. A organização informará os próximos passos diretamente aos inscritos.",
+  },
+  {
+    question: "Quando acontecerá a primeira edição?",
+    answer: `A primeira edição está prevista para ${EDITION_DATE_LABEL}. A organização comunicará o local, horário e demais orientações aos inscritos.`,
   },
   {
     question: "Quem organiza o FORJADOS?",
@@ -372,6 +378,7 @@ export default function Home() {
       </section>
 
       <div id="conteudo">
+        <EditionCountdown/>
         <section className="process-chapter" aria-labelledby="process-title">
           <div className="process-stage">
             <div className="process-header process-intro">

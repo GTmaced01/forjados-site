@@ -7,16 +7,17 @@ import type { CSSProperties } from "react";
 import gsap from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
 import SiteFooter from "../../_components/SiteFooter";
-import { FAQ_GROUPS, filterFaq, FORM_STEPS, JOURNEY, ROLE_GROUPS, TEAM_FAQ, TEAM_REGISTRATION_PATH, TEAM_ROLES } from "./team-content";
+import EditionCountdown from "../../_components/EditionCountdown";
+import { EDITION_DATE_LABEL } from "../../lib/edition";
+import { FAQ_GROUPS, filterFaq, FORM_STEPS, JOURNEY, TEAM_FAQ, TEAM_REGISTRATION_PATH } from "./team-content";
 import styles from "./team-page.module.css";
 
 const NAV = [
   {href:"#proposito",label:"Propósito"},
-  {href:"#areas",label:"Áreas de serviço"},
+  {href:"#preparacao",label:"Preparação"},
   {href:"#ficha",label:"A ficha"},
   {href:"#duvidas",label:"Dúvidas"},
 ] as const;
-type RoleFilter = (typeof ROLE_GROUPS)[number]["key"];
 type FaqFilter = "todas" | (typeof FAQ_GROUPS)[number]["key"];
 const PRINCIPLES = [
   {number:"01",title:"Serviço acima do ego",text:"Não importa se a função é visível ou discreta. O propósito é cooperar, não competir por reconhecimento."},
@@ -29,19 +30,9 @@ function Icon({name,className}:{name:string;className?:string}) {
   const paths:Record<string,React.ReactNode>={
     arrow:<><path d="M4 12h15"/><path d="m13 6 6 6-6 6"/></>,
     down:<><path d="M12 4v15"/><path d="m6 13 6 6 6-6"/></>,
-    box:<><path d="m3 7 9-4 9 4-9 4-9-4Z"/><path d="M3 7v10l9 4 9-4V7M12 11v10"/></>,
-    pot:<><path d="M4 10h16v7a3 3 0 0 1-3 3H7a3 3 0 0 1-3-3zM2 10h20M6 7h12M10 7V4h4v3"/></>,
-    prayer:<><path d="m8 12 4-8 4 8-2 4v4h-4v-4zM8 12l-5 3v5h7M16 12l5 3v5h-7"/><path d="M12 3V1"/></>,
-    camera:<><rect x="3" y="7" width="18" height="13" rx="2"/><path d="m8 7 2-3h4l2 3"/><circle cx="12" cy="13.5" r="3.5"/></>,
-    health:<><path d="M12 21S3 15 3 8a5 5 0 0 1 9-3 5 5 0 0 1 9 3c0 7-9 13-9 13z"/><path d="M7 12h3l2-4 2 7 2-3h3"/></>,
-    stage:<><rect x="3" y="4" width="18" height="16" rx="1"/><path d="M8 4v7l4 3 4-3V4M3 17h18"/></>,
+    calendar:<><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M7 3v4M17 3v4M3 10h18M8 14h2M14 14h2M8 17h2"/></>,
     people:<><circle cx="9" cy="7" r="3"/><circle cx="18" cy="9" r="2"/><path d="M2 20v-3a6 6 0 0 1 12 0v3M15 14a4 4 0 0 1 7 3v3"/></>,
-    door:<><path d="M4 21h16M6 21V3h12v18M13 12h3"/></>,
-    compass:<><circle cx="12" cy="12" r="9"/><path d="m15 9-2 5-4 1 2-5 4-1z"/></>,
-    mask:<><path d="M3 8c3-2 6-2 9 0 3-2 6-2 9 0v5c0 5-5 8-9 5-4 3-9 0-9-5z"/><path d="M6 12h3M15 12h3"/></>,
     shield:<><path d="m12 3 8 3v6c0 4-4 7-8 9-4-2-8-5-8-9V6z"/><path d="M12 8v5M12 16v.2"/></>,
-    eye:<><path d="M2 12s4-6 10-6 10 6 10 6-4 6-10 6S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/><path d="m4 20 16-16"/></>,
-    light:<><path d="M12 2v5M12 17v5M2 12h5M17 12h5M5 5l4 4M15 15l4 4M5 19l4-4M15 9l4-4"/><circle cx="12" cy="12" r="3"/></>,
     plus:<><circle cx="12" cy="12" r="9"/><path d="M12 7v10M7 12h10"/></>,
     check:<path d="m5 12 4 4L19 6"/>,
     search:<><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 5 5"/></>,
@@ -56,15 +47,13 @@ function SectionHeading({number,kicker,title,accent,description}:{number:string;
   return <div className={styles.sectionHeading}><div className={styles.sectionKicker}><span>{number}</span><i/>{kicker}</div><h2>{title} <em>{accent}</em></h2>{description&&<p>{description}</p>}</div>;
 }
 function RegistrationCTA({label="QUERO SERVIR NA EQUIPE",className=""}:{label?:string;className?:string}) {
-  return <Link href={TEAM_REGISTRATION_PATH} className={styles.cta+" "+className}><span>{label}</span><Icon name="arrow"/></Link>;
+  return <Link prefetch={false} href={TEAM_REGISTRATION_PATH} className={styles.cta+" "+className}><span>{label}</span><Icon name="arrow"/></Link>;
 }
 export default function TeamExperience(){
   const root=useRef<HTMLElement>(null);
   const [menuOpen,setMenuOpen]=useState(false);
-  const [roleGroup,setRoleGroup]=useState<RoleFilter>("todas");
   const [faqGroup,setFaqGroup]=useState<FaqFilter>("todas");
   const [query,setQuery]=useState("");
-  const visibleRoles=TEAM_ROLES.filter(r=>roleGroup==="todas"||r.group===roleGroup);
   const visibleFaq=filterFaq(query,faqGroup);
   useEffect(()=>{
     const onEscape=(e:KeyboardEvent)=>{if(e.key==="Escape")setMenuOpen(false)};
@@ -98,7 +87,7 @@ export default function TeamExperience(){
       <nav className={styles.desktopNav} aria-label="Navegação da equipe">{NAV.map(n=><a key={n.href} href={n.href}>{n.label}</a>)}</nav>
       <RegistrationCTA label="INSCREVER-SE" className={styles.headerCta}/>
       <button type="button" className={styles.menuButton} onClick={()=>setMenuOpen(v=>!v)} aria-label={menuOpen?"Fechar menu":"Abrir menu"} aria-expanded={menuOpen} aria-controls="team-mobile-menu"><Icon name={menuOpen?"close":"menu"}/></button>
-      {menuOpen&&<nav id="team-mobile-menu" className={styles.mobileNav} aria-label="Navegação móvel">{NAV.map(n=><a key={n.href} href={n.href} onClick={()=>setMenuOpen(false)}>{n.label}</a>)}<Link href={TEAM_REGISTRATION_PATH} onClick={()=>setMenuOpen(false)}>Inscrever-se na equipe <Icon name="arrow"/></Link></nav>}
+      {menuOpen&&<nav id="team-mobile-menu" className={styles.mobileNav} aria-label="Navegação móvel">{NAV.map(n=><a key={n.href} href={n.href} onClick={()=>setMenuOpen(false)}>{n.label}</a>)}<Link prefetch={false} href={TEAM_REGISTRATION_PATH} onClick={()=>setMenuOpen(false)}>Inscrever-se na equipe <Icon name="arrow"/></Link></nav>}
     </header>
     <section data-team-hero className={styles.hero} aria-labelledby="team-title">
       <div className={styles.heroImage} data-team-hero-image aria-hidden="true"><Image src="/forjados/home/forjados-forge.webp" alt="" fill priority sizes="100vw" className={styles.cover}/></div>
@@ -112,12 +101,8 @@ export default function TeamExperience(){
           <div className={styles.heroActions} data-team-hero-copy><RegistrationCTA/><a href="#proposito" className={styles.secondary}>Conhecer a missão <Icon name="down"/></a></div>
           <p className={styles.heroHint} data-team-hero-copy>Inscrição exclusiva da equipe · IEST</p>
         </div>
-        <div className={styles.heroCard} data-team-hero-copy aria-label="Uma equipe, muitas funções">
-          <div className={styles.heroCardTop}><span>O CHAMADO</span><span>01 / 05</span></div>
-          <div className={styles.heroCardNumber}>14<span>ÁREAS<br/>DE SERVIÇO</span></div>
-          <div className={styles.heroCardLine}/>
-          <p>Funções diferentes.<br/><strong>Um só propósito.</strong></p>
-          <a href="#areas">Encontre sua forma de servir <Icon name="arrow"/></a>
+        <div className={styles.heroCard} data-team-hero-copy>
+          <EditionCountdown compact/>
         </div>
       </div>
       <a className={styles.scrollCue} href="#conteudo"><span>O propósito começa aqui</span><Icon name="down"/></a>
@@ -142,16 +127,16 @@ export default function TeamExperience(){
         <div className={styles.manifestoShade}/>
         <div className={styles.manifestoCopy}><span className={styles.micro}>NOS BASTIDORES DA TRANSFORMAÇÃO</span><p data-team-manifesto-line>Você não precisa estar no centro.</p><p data-team-manifesto-line>Você precisa estar <em>no propósito.</em></p><small>O servir é tão importante quanto o que se vê.</small></div>
       </section>
-      <section id="areas" className={styles.section+" "+styles.alternate}>
+      <section id="preparacao" className={styles.section+" "+styles.alternate}>
         <div className={styles.container}>
-          <div data-team-reveal><SectionHeading number="02" kicker="Áreas de atuação" title="Muitas funções." accent="Uma mesma missão." description="Conheça as 14 opções disponíveis na ficha. As descrições apresentam o propósito geral de cada área; as atribuições, requisitos e roteiros serão definidos pela organização."/></div>
-          <div data-team-reveal className={styles.notice}><Icon name="shield"/><div><b>Interesse não é escala confirmada.</b><p>É possível selecionar várias áreas ou não selecionar nenhuma. A coordenação define a atuação final conforme perfil, preparo, disponibilidade e necessidade do retiro.</p></div></div>
-          <div className={styles.filters} aria-label="Filtrar áreas de atuação">{ROLE_GROUPS.map(g=><button key={g.key} type="button" aria-pressed={roleGroup===g.key} onClick={()=>setRoleGroup(g.key)}>{g.label}{g.key==="todas"&&<span>14</span>}</button>)}</div>
-          <p className={styles.results} aria-live="polite">{visibleRoles.length} {visibleRoles.length===1?"área":"áreas"} de serviço</p>
-          <div className={styles.roleGrid}>
-            {visibleRoles.map(role=><article className={styles.roleCard} key={role.value} data-role={role.value}><div className={styles.roleTop}><span className={styles.roleIcon}><Icon name={role.icon}/></span><span className={styles.roleNumber}>/ {role.number}</span></div><span className={styles.rolePrinciple}>{role.principle}</span><h3>{role.label}</h3><p>{role.description}</p><div className={styles.commitment}><span>O QUE PEDE DE VOCÊ</span><p>{role.commitment}</p></div></article>)}
+          <div data-team-reveal><SectionHeading number="02" kicker="Prepare-se para servir" title="Antes da forja," accent="prepare o coração." description="O serviço começa muito antes do retiro. Organize-se para viver essa missão com responsabilidade, disposição e maturidade."/></div>
+          <div className={styles.preparationGrid}>
+            <article className={styles.preparationCard} data-team-reveal><span className={styles.preparationIcon}><Icon name="calendar"/></span><h3>Reserve as datas</h3><p>A primeira edição acontece em {EDITION_DATE_LABEL}. Organize seus compromissos e informe à coordenação qualquer limitação de disponibilidade.</p></article>
+            <article className={styles.preparationCard} data-team-reveal><span className={styles.preparationIcon}><Icon name="people"/></span><h3>Esteja em unidade</h3><p>Converse com sua liderança, prepare-se em oração e mantenha seus contatos atualizados para receber as orientações da equipe.</p></article>
+            <article className={styles.preparationCard} data-team-reveal><span className={styles.preparationIcon}><Icon name="shield"/></span><h3>Preserve a experiência</h3><p>As funções, os detalhes e as orientações internas do retiro são tratados pela coordenação. Não compartilhe informações reservadas nem antecipe a experiência de quem irá participar.</p></article>
           </div>
-          <div className={styles.areaBottom} data-team-reveal><div><span className={styles.micro}>QUAL É O SEU CHAMADO?</span><p>Marque suas áreas de interesse na ficha de inscrição.</p></div><RegistrationCTA label="INDICAR MEU INTERESSE"/></div>
+          <div data-team-reveal className={styles.notice}><Icon name="shield"/><div><b>Interesse não é escala confirmada.</b><p>O envio da ficha demonstra sua disponibilidade. A coordenação avaliará os perfis, as necessidades e a preparação de cada pessoa antes de comunicar as funções e os próximos passos.</p></div></div>
+          <div className={styles.preparationBottom} data-team-reveal><div><span className={styles.micro}>O PRÓXIMO PASSO</span><p>Coloque-se à disposição para servir.</p></div><RegistrationCTA label="QUERO ME INSCREVER"/></div>
         </div>
       </section>
       <section className={styles.section}>
@@ -178,7 +163,7 @@ export default function TeamExperience(){
       </section>
       <section id="duvidas" className={styles.section}>
         <div className={styles.container}>
-          <div data-team-reveal><SectionHeading number="05" kicker="Central de dúvidas" title="Antes de servir," accent="saiba como funciona." description={`${TEAM_FAQ.length} respostas organizadas por assunto para esclarecer a missão, a inscrição, as funções e os próximos passos.`}/></div>
+          <div data-team-reveal><SectionHeading number="05" kicker="Central de dúvidas" title="Antes de servir," accent="saiba como funciona." description={`${TEAM_FAQ.length} respostas organizadas por assunto para esclarecer a missão, a inscrição, a preparação e os próximos passos.`}/></div>
           <div className={styles.faqLayout}>
             <aside className={styles.faqSidebar}>
               <span className={styles.micro}>ENCONTRE A RESPOSTA</span>
@@ -190,7 +175,7 @@ export default function TeamExperience(){
               <div className={styles.faqCount}><p aria-live="polite">{visibleFaq.length} {visibleFaq.length===1?"resposta":"respostas"}</p>{(query||faqGroup!=="todas")&&<button type="button" onClick={()=>{setQuery("");setFaqGroup("todas")}}>Limpar filtros</button>}</div>
               {visibleFaq.length===0?<div role="status" className={styles.empty}>Nenhuma resposta localizada. Tente outra palavra ou entre em contato com a organização.</div>:FAQ_GROUPS.map(group=>{
                 const items=visibleFaq.filter(q=>q.group===group.key);
-                return items.length===0?null:<section key={group.key} aria-label={group.label} className={styles.faqGroup}><h3>{group.label}<span>{String(items.length).padStart(2,"0")}</span></h3>{items.map(q=><details className={styles.faqItem} key={q.question}><summary><span>{q.question}</span><i aria-hidden="true"/></summary><div><p>{q.answer}</p>{q.link&&(q.link.href.startsWith("/")&&!q.link.href.endsWith(".pdf")?<Link href={q.link.href}>{q.link.label} <Icon name="arrow"/></Link>:<a href={q.link.href} {...(q.link.href.endsWith(".pdf")?{target:"_blank",rel:"noopener noreferrer"}:{})}>{q.link.label} <Icon name="arrow"/></a>)}</div></details>)}</section>;
+                return items.length===0?null:<section key={group.key} aria-label={group.label} className={styles.faqGroup}><h3>{group.label}<span>{String(items.length).padStart(2,"0")}</span></h3>{items.map(q=><details className={styles.faqItem} key={q.question}><summary><span>{q.question}</span><i aria-hidden="true"/></summary><div><p>{q.answer}</p>{q.link&&(q.link.href.startsWith("/")&&!q.link.href.endsWith(".pdf")?<Link prefetch={q.link.href===TEAM_REGISTRATION_PATH?false:undefined} href={q.link.href}>{q.link.label} <Icon name="arrow"/></Link>:<a href={q.link.href} {...(q.link.href.endsWith(".pdf")?{target:"_blank",rel:"noopener noreferrer"}:{})}>{q.link.label} <Icon name="arrow"/></a>)}</div></details>)}</section>;
               })}
             </div>
           </div>

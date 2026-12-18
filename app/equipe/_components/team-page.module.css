@@ -39,7 +39,7 @@
 .embers {overflow:hidden;opacity:.74}
 .embers i {position:absolute;left:var(--x);bottom:-10px;width:var(--size);height:var(--size);border-radius:50%;background:#f89d52;box-shadow:0 0 11px 2px #ef6e2b80;animation:emberRise var(--duration) var(--delay) linear infinite;opacity:0}
 @keyframes emberRise {0%{transform:translate3d(0,0,0) scale(.6);opacity:0}12%{opacity:.75}75%{opacity:.4}100%{transform:translate3d(55px,-85vh,0) scale(.2);opacity:0}}
-.heroInner {width:min(1240px,calc(100% - 2 * max(5vw,24px)));margin:auto;display:grid;grid-template-columns:minmax(0,1.6fr) minmax(260px,.7fr);gap:clamp(35px,8vw,128px);align-items:center}
+.heroInner {width:min(1240px,calc(100% - 2 * max(5vw,24px)));margin:auto;display:grid;grid-template-columns:minmax(0,1.6fr) minmax(300px,.8fr);gap:clamp(25px,5vw,80px);align-items:center}
 .heroCopy {max-width:780px}
 .eyebrow,.micro {color:var(--team-gold);font-size:10px;font-weight:800;letter-spacing:.24em;text-transform:uppercase;line-height:1.5}
 .eyebrow {display:flex;align-items:center;gap:10px}
@@ -53,14 +53,6 @@
 .secondary svg {width:17px;height:17px}
 .heroHint {margin-top:22px;color:#b6aa9a;font-size:12px;letter-spacing:.055em}
 .heroCard {align-self:end;margin-bottom:10px;background:linear-gradient(155deg,#231c15e8,#100e0ce8);border:1px solid #cea45b55;border-radius:14px;padding:25px;box-shadow:0 24px 70px #0009;backdrop-filter:blur(14px)}
-.heroCardTop {display:flex;justify-content:space-between;gap:18px;font-size:10px;font-weight:700;letter-spacing:.14em;color:#c6b59c}
-.heroCardNumber {font-size:clamp(75px,7vw,110px);letter-spacing:-.09em;line-height:1.08;font-weight:900;color:var(--team-gold);display:flex;align-items:center;gap:15px;margin:16px 0}
-.heroCardNumber span {font-size:11px;letter-spacing:.16em;line-height:1.55;color:#eee0c9}
-.heroCardLine {height:1px;background:linear-gradient(90deg,var(--team-gold),#9f71351f)}
-.heroCard p {margin:20px 0 17px;color:#c9bca9;font-size:17px;line-height:1.5}
-.heroCard strong {color:#f1e4cf}
-.heroCard a {display:flex;align-items:center;justify-content:space-between;gap:8px;color:var(--team-gold-light);font-size:12px;font-weight:700;padding-top:13px;border-top:1px solid var(--team-line)}
-.heroCard a svg {width:16px}
 .scrollCue {position:absolute;bottom:26px;left:50%;transform:translateX(-50%);display:flex;flex-direction:column;align-items:center;gap:9px;color:#c8b9a7;font-weight:700;font-size:9px;letter-spacing:.19em;text-transform:uppercase;white-space:nowrap}
 .scrollCue svg {width:17px;animation:floatArrow 2s ease-in-out infinite}
 @keyframes floatArrow {0%,100%{transform:translateY(0)}50%{transform:translateY(7px)}}
@@ -106,29 +98,15 @@
 .notice>svg,.legalNotice>svg {color:var(--team-gold-light);width:26px;height:26px;margin-top:1px}
 .notice b,.legalNotice strong {font-size:17px;color:#f1d39f}
 .notice p,.legalNotice p {font-size:14px;line-height:1.65;color:#d2c5b2;margin-top:7px}
-.filters {display:flex;flex-wrap:wrap;gap:9px;margin:24px 0 12px}
-.filters button {min-height:44px;display:inline-flex;gap:8px;align-items:center;justify-content:center;border:1px solid #ffffff1c;border-radius:6px;padding:11px 15px;font-size:13px;font-weight:700;color:#d2c9ba;background:#161513;transition:background .2s,border-color .2s,color .2s}
-.filters button:hover,.filters button[aria-pressed="true"] {color:#f5d9a4;border-color:#c79a4a95;background:#362513}
-.filters button span {padding:2px 6px;border-radius:4px;background:#c79a4a29;font-size:10px}
-.results {font-size:12px;color:#bcb0a1;margin:15px 0 18px}
-.roleGrid {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:15px}
-.roleCard {position:relative;display:flex;flex-direction:column;min-height:310px;background:linear-gradient(150deg,#1c1915,#100f0f);border:1px solid #ffffff14;border-radius:13px;padding:24px;overflow:hidden;transition:border-color .3s,transform .3s,box-shadow .3s;animation:roleEntrance .4s ease both}
-.roleCard:hover {transform:translateY(-4px);border-color:#c79a4a75;box-shadow:0 18px 35px #0006}
-.roleCard:before {content:"";height:2px;position:absolute;top:0;left:15px;right:15px;background:linear-gradient(90deg,transparent,var(--team-gold),transparent);opacity:0;transition:opacity .25s}
-.roleCard:hover:before {opacity:1}
-@keyframes roleEntrance {from{opacity:.6;transform:translateY(7px)}to{opacity:1;transform:translateY(0)}}
-.roleTop {display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:22px}
-.roleIcon {display:grid;place-items:center;width:49px;height:49px;border-radius:10px;background:#2d2116;border:1px solid #c79a4a50;color:var(--team-gold-light)}
-.roleIcon svg {width:25px;height:25px}
-.roleNumber {font-size:11px;color:#968a7b;font-weight:700;letter-spacing:.1em}
-.rolePrinciple {font-size:11px;color:var(--team-gold);font-weight:700;line-height:1.4}
-.roleCard h3 {font-size:25px;line-height:1.2;letter-spacing:-.035em;font-weight:850;margin:7px 0 12px}
-.roleCard>p {font-size:14px;line-height:1.67;color:#cfc6b8;flex:1}
-.commitment {border-top:1px solid #ffffff13;margin-top:18px;padding-top:15px}
-.commitment span {font-size:9px;color:#b89b70;letter-spacing:.13em;font-weight:800}
-.commitment p {font-size:12px;color:#d3c5af;line-height:1.6;margin-top:5px}
-.areaBottom {display:flex;justify-content:space-between;align-items:center;gap:22px;border:1px solid var(--team-line);border-radius:12px;background:#12100e;margin-top:25px;padding:22px 26px}
-.areaBottom p {font-size:18px;font-weight:700;line-height:1.5;margin-top:6px}
+.preparationGrid {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:17px}
+.preparationCard {position:relative;display:flex;flex-direction:column;gap:16px;padding:clamp(22px,3vw,34px);border:1px solid #c79a4a32;border-radius:14px;background:linear-gradient(145deg,#241d15,#121110);overflow:hidden;transition:border-color .25s,transform .25s,box-shadow .25s}
+.preparationCard:hover {transform:translateY(-4px);border-color:#c79a4a95;box-shadow:0 20px 44px #0006}
+.preparationCard h3 {font-size:clamp(22px,2vw,28px);font-weight:850;letter-spacing:-.035em;line-height:1.2}
+.preparationCard p {font-size:15px;line-height:1.75;color:#d0c5b4}
+.preparationIcon {display:grid;place-items:center;width:52px;height:52px;border-radius:10px;background:#342719;color:var(--team-gold-light);border:1px solid #c79a4a65}
+.preparationIcon svg {width:26px;height:26px}
+.preparationBottom {display:flex;justify-content:space-between;align-items:center;gap:22px;border:1px solid var(--team-line);border-radius:12px;background:#12100e;margin-top:25px;padding:22px 26px}
+.preparationBottom p {font-size:18px;font-weight:700;line-height:1.5;margin-top:6px}
 .principles {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:17px}
 .principles article {position:relative;border-top:1px solid #c79a4a65;background:linear-gradient(170deg,#211a12,#111110);padding:23px;border-radius:0 0 12px 12px}
 .principles article>span {font-size:30px;font-weight:850;letter-spacing:-.04em;color:#d8b373}
@@ -215,9 +193,8 @@
   .mobileNav {display:flex;flex-direction:column;position:absolute;inset:100% 0 auto;padding:15px max(4vw,20px) 20px;background:#12100f;border-bottom:1px solid var(--team-line);box-shadow:0 22px 35px #0009}
   .mobileNav a {display:flex;justify-content:space-between;align-items:center;padding:15px 8px;border-bottom:1px solid #ffffff12;color:#eee1cd;font-weight:650}
   .mobileNav a:last-child {color:var(--team-gold-light);border:0}
-  .heroInner {grid-template-columns:minmax(0,1.45fr) minmax(210px,.62fr);gap:30px}
+  .heroInner {grid-template-columns:minmax(0,1.45fr) minmax(280px,.8fr);gap:25px}
   .principles {grid-template-columns:repeat(2,1fr)}
-  .roleGrid {grid-template-columns:repeat(2,minmax(0,1fr))}
 }
 @media(max-width:760px){
   .header {min-height:67px;padding:9px 18px}
@@ -235,13 +212,7 @@
   .heroActions .cta {min-height:55px;width:100%}
   .secondary {min-height:42px;font-size:13px}
   .heroHint {margin-top:10px}
-  .heroCard {padding:17px 20px;display:grid;grid-template-columns:1fr 1fr;gap:4px 12px;margin:0}
-  .heroCardTop {grid-column:1/-1}
-  .heroCardNumber {font-size:62px;margin:4px 0}
-  .heroCardNumber span {font-size:8px;letter-spacing:.1em}
-  .heroCardLine {display:none}
-  .heroCard p {font-size:14px;align-self:center;margin:0}
-  .heroCard a {grid-column:1/-1}
+  .heroCard {padding:20px;margin:0}
   .scrollCue {bottom:17px}
   .scrollCue span {display:none}
   .section {padding:72px 0}
@@ -261,12 +232,8 @@
   .manifestoCopy p {font-size:clamp(32px,8vw,48px)}
   .notice,.legalNotice {padding:16px;gap:12px}
   .notice b,.legalNotice strong {font-size:15px}
-  .filters {gap:6px}
-  .filters button {font-size:12px;padding:10px 12px}
-  .roleGrid {grid-template-columns:1fr;gap:12px}
-  .roleCard {min-height:0;padding:20px}
-  .roleTop {margin-bottom:13px}
-  .areaBottom {align-items:stretch;flex-direction:column;padding:19px}
+  .preparationGrid {grid-template-columns:1fr;gap:12px}
+  .preparationBottom {align-items:stretch;flex-direction:column;padding:19px}
   .principles {grid-template-columns:1fr;gap:11px}
   .principles article {padding:20px}
   .formGrid {grid-template-columns:1fr;gap:20px}
@@ -292,9 +259,6 @@
 @media(max-width:360px){
   .heroCopy h1 {font-size:37px}
   .heroInner,.container,.valueStrip {width:calc(100% - 28px)}
-  .heroCardNumber {font-size:53px}
-  .heroCardNumber span {font-size:8px}
-  .heroCard p {font-size:13px}
 }
 @media(prefers-reduced-motion:reduce){
   .shell,.shell *, .shell *::before,.shell *::after {animation:none!important;transition:none!important;scroll-behavior:auto!important}
