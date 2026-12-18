@@ -82,6 +82,10 @@ export default function PoliticaDePrivacidadePage() {
             />
 
             <p>
+              Na ficha da equipe, também registramos a resposta de participação por edição, a data, a origem e o histórico de alterações. A página de confirmação usa o CPF para localizar a ficha e exibe somente a resposta de participação, sem autenticação de identidade. Para limitar abusos, são usados registros técnicos de segurança com identificadores protegidos.
+            </p>
+
+            <p>
               O site também poderá coletar informações técnicas básicas de
               navegação, como data e horário de acesso, endereço IP, tipo de
               navegador, dispositivo utilizado e segurança do sistema.

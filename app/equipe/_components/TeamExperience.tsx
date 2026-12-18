@@ -8,6 +8,7 @@ import gsap from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
 import SiteFooter from "../../_components/SiteFooter";
 import EditionCountdown from "../../_components/EditionCountdown";
+import { PARTICIPATION_PATH } from "../../lib/participation";
 import { EDITION_DATE_LABEL } from "../../lib/edition";
 import { FAQ_GROUPS, filterFaq, FORM_STEPS, JOURNEY, TEAM_FAQ, TEAM_REGISTRATION_PATH } from "./team-content";
 import styles from "./team-page.module.css";
@@ -99,7 +100,7 @@ export default function TeamExperience(){
           <h1 id="team-title" data-team-hero-copy>O fogo nos forjou.<br/><em>O propósito nos faz servir.</em></h1>
           <p className={styles.heroDescription} data-team-hero-copy>Por trás de cada jornada de cura, perdão, identidade e propósito, existe uma equipe disposta a servir com amor, honra e responsabilidade.</p>
           <div className={styles.heroActions} data-team-hero-copy><RegistrationCTA/><a href="#proposito" className={styles.secondary}>Conhecer a missão <Icon name="down"/></a></div>
-          <p className={styles.heroHint} data-team-hero-copy>Inscrição exclusiva da equipe · IEST</p>
+          <p className={styles.heroHint} data-team-hero-copy>Já preencheu a ficha? <Link href={PARTICIPATION_PATH} className="font-semibold text-[#F3D294] underline underline-offset-4">Confirme sua participação</Link>.</p>
         </div>
         <div className={styles.heroCard} data-team-hero-copy>
           <EditionCountdown compact/>

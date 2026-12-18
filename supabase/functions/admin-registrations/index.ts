@@ -137,6 +137,21 @@ Deno.serve(async req => {
     if(control==='trust')return json(req,{ok:true,trusted_until:state.data.trusted_until});
     if (req.method === 'GET') {
       const action = url.searchParams.get('action');
+      if(action==='participation-settings'){
+        const result=await db.from('participation_settings').select('deadline').eq('id',1).single();
+        if(result.error||!result.data)throw new RequestError('Não foi possível consultar o prazo.',503);
+        return json(req,{deadline:result.data.deadline});
+      }
+      if(action==='participation-statuses'){
+        const rows=await readAll('inscritos','id,categoria,participacao_status,participacao_atualizada_em,participacao_origem','id');
+        return json(req,{rows});
+      }
+      if(action==='participation-history'){
+        const id=validId(url.searchParams.get('id')||'');
+        const result=await db.from('participation_history').select('previous_status,new_status,source,created_at').eq('registration_id',id).order('created_at',{ascending:false}).limit(30);
+        if(result.error)throw new RequestError('Não foi possível consultar o histórico.',503);
+        return json(req,{history:result.data||[]});
+      }
       if (action === 'pending') {
         const jobs = await readAll('registration_deletion_jobs', 'registration_id,created_at', 'registration_id', true);
         return json(req, { jobs });
@@ -180,6 +195,15 @@ Deno.serve(async req => {
     if (!(req.headers.get('content-type') || '').includes('application/json')) throw new RequestError('Formato inválido.', 415);
     if (Number(req.headers.get('content-length') || '0') > 4096) throw new RequestError('Requisição muito grande.', 413);
     const body = await req.json().catch(() => null);
+    if(body?.action==='participation-deadline'){
+      const deadline=body.deadline;
+      if(typeof deadline!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(deadline)||deadline<'2020-01-01'||deadline>'2100-12-31')throw new RequestError('Informe uma data válida.');
+      const parsed=new Date(deadline+'T00:00:00Z');
+      if(!Number.isFinite(parsed.getTime())||parsed.toISOString().slice(0,10)!==deadline)throw new RequestError('Informe uma data válida.');
+      const result=await db.from('participation_settings').update({deadline}).eq('id',1).select('deadline').single();
+      if(result.error||!result.data)throw new RequestError('Não foi possível salvar o prazo.',503);
+      return json(req,{ok:true,deadline:result.data.deadline});
+    }
     if (!body || !['delete','cleanup'].includes(body.action)) throw new RequestError('Operação inválida.');
     const id = validId(typeof body.id === 'string' ? body.id : '');
     if (body.action === 'delete') {

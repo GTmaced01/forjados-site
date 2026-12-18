@@ -49,7 +49,7 @@ export function validateRegistration(data: FormData): FieldErrors {
     if (!text(name)) errors[name] = "Informe " + label + ".";
     else if (text(name).length > limit) errors[name] = "Use no máximo " + limit + " caracteres.";
   }
-  if(data.get("form_version")==="5") Object.assign(errors,parseAddress(data).errors);
+  if(["5","6"].includes(String(data.get("form_version")))) Object.assign(errors,parseAddress(data).errors);
   else for(const [name,label,limit] of [["endereco","seu endereço",240],["cidade","sua cidade",120]] as const){if(!text(name))errors[name]="Informe "+label+".";else if(text(name).length>limit)errors[name]="Use no máximo "+limit+" caracteres.";}
   if (text("cpf") && !validCpf(text("cpf"))) errors.cpf = "Informe um CPF válido.";
   if (text("email") && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(text("email"))) errors.email = "Informe um e-mail válido.";
@@ -77,11 +77,13 @@ export function validateRegistration(data: FormData): FieldErrors {
   if (data.get("aceitou_termo") !== "true") errors.aceitou_termo = "É necessário aceitar o Termo de Participação.";
   if (data.get("aceitou_politica") !== "true") errors.aceitou_politica = "É necessário aceitar a Política de Privacidade.";
   Object.assign(errors, parseTeamDetails(data, String(data.get("categoria") || "participante"), true).errors);
+  if (data.get("categoria")==="equipe" && data.get("form_version")==="6" && !["sim","nao","indefinido"].includes(text("participacao_status"))) errors.participacao_status="Informe se você vai participar da próxima edição.";
   return errors;
 }
 export function prepareRegistration(data: FormData, categoria: "participante" | "equipe") {
   data.set("categoria", categoria);
-  data.set("form_version", "5");
+  data.set("form_version", categoria === "equipe" ? "6" : "5");
+  if(categoria!=="equipe")data.delete("participacao_status");
   if (categoria !== "equipe") for (const name of TEAM_FIELDS) data.delete(name);
   if (!data.getAll("equipe_areas_interesse").includes("outros")) data.delete("equipe_area_outros");
   if (!data.getAll("equipe_areas_interesse").includes("saude")) data.delete("equipe_experiencia_saude");
