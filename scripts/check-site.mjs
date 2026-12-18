@@ -35,11 +35,15 @@ for (const path of pages) {
   assert.ok(scripts.length && scripts.every(match => match[0].includes('nonce="' + nonce + '"') || /type="application\/ld\+json"/.test(match[0])), path + ': script nonces');
   assert.match(response.headers.get('cache-control') || '', /no-store/, path + ': nonce responses must not be cached');
   if (path.startsWith('/admin') || path === '/inscricaoequipe' || path === '/equipe') assert.match(response.headers.get('x-robots-tag') || '', /noindex/, path);
+  if (path === '/' || path === '/equipe') {
+    assert.ok(html.includes('data-edition-countdown') && html.includes('2027-03-12') && html.includes('2027-03-13') && html.includes('2027-03-14'),path+': edition countdown and dates');
+  }
   if(path === '/equipe'){
     assert.match(html, /name="robots" content="noindex, nofollow"/);
-    assert.equal((html.match(/data-role="/g)||[]).length,14,'team page has all fourteen roles');
+    assert.ok(!html.includes('data-role=') && !html.includes('14 ÁREAS'),'team landing omits role catalogue');
+    for (const confidential of ['Infiltrado','Inimigo','Invisível','Encenação','Logística','Cozinha','Intercessão','Espírito Santo','Mídia','Recepção','Crianças']) assert.ok(!html.includes(confidential),'team landing omits role label');
     assert.ok(html.includes('href="/inscricaoequipe"') && html.includes('href="/modelo-autorizacao-menor.pdf"') && html.includes('href="/modelo-autorizacao-pastoral.pdf"'),'team registration and documents');
-    for(const anchor of ['proposito','areas','ficha','duvidas'])assert.ok(html.includes('id="'+anchor+'"'),'team section '+anchor);
+    for(const anchor of ['proposito','preparacao','ficha','duvidas'])assert.ok(html.includes('id="'+anchor+'"'),'team section '+anchor);
     assert.ok(html.includes('Pesquisar dúvidas frequentes')&&html.includes('Interesse não é escala confirmada.'));
     assert.ok(html.includes('official-footer'));
   }
