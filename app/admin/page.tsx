@@ -12,6 +12,7 @@ import type { BackupManifest } from "../lib/backup";
 import { isHostChurch } from "../../supabase/functions/_shared/church";
 import { TEAM_AREAS } from "../../supabase/functions/_shared/team";
 import type { TeamDetails } from "../../supabase/functions/_shared/team";
+import {PARTICIPATION_FILTERS, participationText, participationMatches, validParticipationDeadline, formatParticipationDeadline, type ParticipationFilter, type ParticipationStatus} from "../lib/participation";
 import { matchesTeamFilters, matchesTeamSearch, teamHealthText, teamInterestsText } from "../lib/team-registration";
 
 async function adminRequest(query: string, init: RequestInit = {}) {
@@ -70,6 +71,9 @@ type Inscrito = Partial<TeamDetails> & {
   autorizacao_pastoral_url: string | null;
 
   pagamento_status: string;
+  participacao_status?: ParticipationStatus|null;
+  participacao_atualizada_em?: string|null;
+  participacao_origem?: "ficha"|"confirmacao"|null;
   categoria?: "participante" | "equipe";
   observacao_admin: string;
   created_at: string;
@@ -192,6 +196,11 @@ export default function AdminPage() {
   const [busca, setBusca] = useState("");
   const [filtroAreaEquipe, setFiltroAreaEquipe] = useState("");
   const [filtroSaudeEquipe, setFiltroSaudeEquipe] = useState("");
+  const [filtroParticipacao,setFiltroParticipacao]=useState<ParticipationFilter>("todos");
+  const [prazoConfirmacao,setPrazoConfirmacao]=useState("");
+  const [prazoEditado,setPrazoEditado]=useState("");
+  const [salvandoPrazo,setSalvandoPrazo]=useState(false);
+  const [erroPrazo,setErroPrazo]=useState("");
   const [filtro, setFiltro] = useState<FiltroStatus>("todos");
   const [categoria, setCategoria] = useState<"todos" | "participante" | "equipe">("todos");
   const [selecionado, setSelecionado] = useState<Inscrito | null>(null);
@@ -214,6 +223,41 @@ export default function AdminPage() {
     }).catch(() => { if (active) setMensagemAdmin("Não foi possível conferir as limpezas pendentes. Atualize o painel para tentar novamente."); });
     return () => { active = false; };
   }, [logado]);
+
+  useEffect(()=>{
+    if(!logado)return;
+    let active=true;
+    adminRequest("?action=participation-settings").then(r=>r.json()).then(data=>{
+      if(active&&validParticipationDeadline(data.deadline)){setPrazoConfirmacao(data.deadline);setPrazoEditado(data.deadline);}
+    }).catch(()=>{if(active)setErroPrazo("Não foi possível consultar o prazo. Atualize a página.");});
+    let refreshing=false;
+    async function refresh(){
+      if(!active||refreshing||document.visibilityState==="hidden")return;
+      refreshing=true;
+      try{
+        const data=await(await adminRequest("?action=participation-statuses")).json();
+        if(!active||!Array.isArray(data.rows))return;
+        const rows=new Map<string,Partial<Inscrito>>(data.rows.map((row:Partial<Inscrito>&{id:string})=>[row.id,row]));
+        const merge=(item:Inscrito)=>{const row=rows.get(item.id);return row?{...item,participacao_status:row.participacao_status,participacao_atualizada_em:row.participacao_atualizada_em,participacao_origem:row.participacao_origem}:item;};
+        setInscritos(items=>items.map(merge));setSelecionado(item=>item?merge(item):null);
+      }catch{/* Existing manual refresh remains available. */}
+      finally{refreshing=false;}
+    }
+    const timer=window.setInterval(refresh,30000);
+    window.addEventListener("focus",refresh);
+    return()=>{active=false;window.clearInterval(timer);window.removeEventListener("focus",refresh);};
+  },[logado]);
+
+  async function salvarPrazo(){
+    if(!validParticipationDeadline(prazoEditado)){setErroPrazo("Escolha uma data válida.");return;}
+    setSalvandoPrazo(true);setErroPrazo("");
+    try{
+      const data=await(await adminRequest("",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({action:"participation-deadline",deadline:prazoEditado})})).json();
+      if(!data.ok||!validParticipationDeadline(data.deadline))throw new Error("Não foi possível salvar o prazo.");
+      setPrazoConfirmacao(data.deadline);setPrazoEditado(data.deadline);setMensagemAdmin("Prazo de confirmação atualizado.");
+    }catch(error){setErroPrazo(error instanceof Error?error.message:"Não foi possível salvar o prazo.");}
+    finally{setSalvandoPrazo(false);}
+  }
 
   async function backupGeral() {
     setBackupEmAndamento(true);
@@ -565,9 +609,11 @@ export default function AdminPage() {
         ehAniversarianteDoMes(item.data_nascimento)) ||
       filtro === statusNormalizado;
 
-    return bateBusca && bateFiltro && (categoria === "participante" || matchesTeamFilters(item, filtroAreaEquipe, filtroSaudeEquipe));
+    const bateParticipacao=filtroParticipacao==="todos"||(item.categoria==="equipe"&&participationMatches(item.participacao_status,filtroParticipacao));
+    return bateBusca && bateFiltro && bateParticipacao && (categoria === "participante" || matchesTeamFilters(item, filtroAreaEquipe, filtroSaudeEquipe));
   });
 
+  const equipeAtual=inscritosCategoria.filter(item=>item.categoria==="equipe");
   const pagos = listaPagos.length;
   const pendentes = listaPendentes.length;
   const cancelados = listaCancelados.length;
@@ -608,7 +654,10 @@ export default function AdminPage() {
       "Restricao alimentar",
       "Contato emergencia nome",
       "Contato emergencia telefone",
-      "Status",
+      "Status do pagamento",
+      "Participacao na primeira edicao (equipe)",
+      "Data da resposta",
+      "Origem da resposta",
       "Observacao interna",
       "Foto",
       "Comprovante",
@@ -651,6 +700,9 @@ export default function AdminPage() {
       item.contato_emergencia_nome,
       item.contato_emergencia_telefone,
       textoStatus(item.pagamento_status),
+      item.categoria==="equipe"?participationText(item.participacao_status):"",
+      item.categoria==="equipe"&&item.participacao_atualizada_em?formatarData(item.participacao_atualizada_em):"",
+      item.categoria==="equipe"?item.participacao_origem||"":"",
       item.observacao_admin,
       item.foto_url,
       item.comprovante_url,
@@ -876,6 +928,7 @@ export default function AdminPage() {
                       ["aniversariantes","Exportar aniversariantes","text-[#C79A4A]"],
                       ["camisas","Exportar quantidade de camisas","text-[#C79A4A]"],
                     ] as const).map(([kind,label,cor])=><MenuExportar key={kind} label={label} cor={cor} onClick={()=>exportarPorCategoria(kind)}/>)}
+                    {exportScope!=="participante"&&<div className="border-t border-[#333] pt-2"><p className="px-4 text-xs font-bold text-[#C79A4A]">Participação · equipe</p>{([["participacao_sim","Equipe confirmada"],["participacao_nao","Equipe que não participará"],["participacao_indefinido","Equipe ainda indecisa"],["participacao_sem_resposta","Equipe sem resposta"]] as const).map(([kind,label])=><MenuExportar key={kind} label={label} cor="text-[#E4BF79]" onClick={()=>exportarPorCategoria(kind)}/>)}</div>}
                   </div>
                 )}
               </div>
@@ -917,7 +970,7 @@ export default function AdminPage() {
           <CardResumo
             titulo="Pagos"
             valor={pagos}
-            detalhe="Confirmados"
+            detalhe="Pagamento confirmado"
             cor="text-green-400"
           />
 
@@ -931,7 +984,7 @@ export default function AdminPage() {
           <CardResumo
             titulo="Cancelados"
             valor={cancelados}
-            detalhe="Não confirmados"
+            detalhe="Pagamento cancelado"
             cor="text-red-400"
           />
 
@@ -950,6 +1003,13 @@ export default function AdminPage() {
           />
         </div>
 
+        {categoria!=="participante"&&<section className="mb-6 rounded-[28px] border border-[#C79A4A]/30 bg-[#121212] p-5 sm:p-6" aria-label="Confirmação de participação da equipe">
+          <div className="flex flex-wrap items-start justify-between gap-5">
+            <div><h2 className="text-xl font-black text-[#E4BF79]">Confirmação de participação · equipe</h2><p className="mt-2 text-sm text-gray-400">Primeira edição · 12, 13 e 14 de março de 2027. Separada do status de pagamento.</p><a href="/confirmacao" target="_blank" rel="noopener noreferrer" className="mt-3 inline-block text-sm font-semibold text-[#C79A4A] underline">Abrir link de confirmação</a></div>
+            <div className="w-full max-w-sm space-y-2"><label htmlFor="prazo-confirmacao" className="text-sm font-semibold text-gray-200">Prazo de resposta {prazoConfirmacao&&"· "+formatParticipationDeadline(prazoConfirmacao)}</label><div className="flex gap-2"><input id="prazo-confirmacao" type="date" value={prazoEditado} onChange={e=>setPrazoEditado(e.target.value)} className="min-w-0 flex-1 rounded-xl border border-[#444] bg-[#090909] p-3 text-white" min="2020-01-01" max="2100-12-31"/><button type="button" onClick={salvarPrazo} disabled={salvandoPrazo||!prazoEditado||prazoEditado===prazoConfirmacao} className="rounded-xl bg-[#C79A4A] px-4 py-3 font-bold text-black disabled:opacity-40">{salvandoPrazo?"Salvando...":"Salvar prazo"}</button></div><p className="text-xs text-gray-400">Prazo informativo; respostas posteriores continuam permitidas.</p>{erroPrazo&&<p role="alert" className="text-sm text-red-300">{erroPrazo}</p>}</div>
+          </div>
+          <div className="mt-5 grid grid-cols-2 gap-3 md:grid-cols-4">{PARTICIPATION_FILTERS.filter(f=>f.value!=="todos").map(f=><button type="button" key={f.value} onClick={()=>{setFiltroParticipacao(filtroParticipacao===f.value?"todos":f.value)}} aria-pressed={filtroParticipacao===f.value} className={"rounded-2xl border p-4 text-left transition-colors "+(filtroParticipacao===f.value?"border-[#C79A4A] bg-[#C79A4A]/10":"border-[#333] bg-[#090909] hover:border-[#C79A4A]/60")}><p className="text-xs font-semibold text-gray-300">{f.label}</p><p className="mt-1 text-3xl font-black text-[#E4BF79]">{equipeAtual.filter(item=>participationMatches(item.participacao_status,f.value)).length}</p></button>)}</div>
+        </section>}
         <div className="bg-[#121212] border border-[#2A2A2A] rounded-[28px] p-4 sm:p-5 mb-6 shadow-xl">
           <div className="flex flex-col gap-4">
             <label className="text-gray-300 text-sm flex flex-wrap items-center gap-3">
@@ -959,7 +1019,7 @@ export default function AdminPage() {
                 onChange={(event) => {
                   setCategoria(event.target.value as "todos" | "participante" | "equipe");
                   setSelecionado(null);
-                  setFiltroAreaEquipe(""); setFiltroSaudeEquipe("");
+                  setFiltroAreaEquipe(""); setFiltroSaudeEquipe(""); setFiltroParticipacao("todos");
                 }}
                 className="bg-[#090909] border border-[#444] rounded-xl p-3 focus:border-[#C79A4A]"
               >
@@ -982,6 +1042,7 @@ export default function AdminPage() {
                 </select>
               </label>
             </div>}
+            {categoria!=="participante"&&<label className="space-y-2 text-sm text-gray-300">Confirmação de participação da equipe<select value={filtroParticipacao} onChange={event=>setFiltroParticipacao(event.target.value as ParticipationFilter)} className="mt-2 w-full rounded-xl border border-[#444] bg-[#090909] p-3">{PARTICIPATION_FILTERS.map(f=><option key={f.value} value={f.value}>{f.label}</option>)}</select></label>}
 
             <input
               type="text"
@@ -1061,7 +1122,7 @@ export default function AdminPage() {
                 <tr>
                   <th className="p-4 text-left">Foto</th>
                   <th className="p-4 text-left">Nome</th>
-                  {categoria !== "participante" && <><th className="p-4 text-left">Interesses da equipe</th><th className="p-4 text-left">Experiência/formação em saúde</th></>}
+                  {categoria !== "participante" && <><th className="p-4 text-left">Participação · equipe</th><th className="p-4 text-left">Interesses da equipe</th><th className="p-4 text-left">Experiência/formação em saúde</th></>}
                   <th className="p-4 text-left">Nascimento</th>
                   <th className="p-4 text-left">Idade</th>
                   <th className="p-4 text-left">WhatsApp</th>
@@ -1073,7 +1134,7 @@ export default function AdminPage() {
                   <th className="p-4 text-left">Comprovante</th>
                   <th className="p-4 text-left">Autorização</th>
                   <th className="p-4 text-left">Autorização pastoral</th>
-                  <th className="p-4 text-left">Status</th>
+                  <th className="p-4 text-left">Pagamento</th>
                   <th className="p-4 text-left">Ações</th>
                 </tr>
               </thead>
@@ -1128,6 +1189,7 @@ export default function AdminPage() {
                       </td>
 
                       {categoria !== "participante" && <>
+                        <td className="p-4 min-w-[155px]">{item.categoria==="equipe"?<><ParticipationBadge status={item.participacao_status}/>{item.participacao_atualizada_em&&<p className="mt-2 text-xs text-gray-400">{formatarData(item.participacao_atualizada_em)}</p>}</>:<span className="text-gray-500">—</span>}</td>
                         <td className="p-4"><div className="min-w-[220px] max-w-xs whitespace-normal leading-relaxed text-gray-200">{teamInterestsText(item) || "—"}</div></td>
                         <td className="p-4"><div className="min-w-[220px] max-w-xs">
                           <span className={item.equipe_experiencia_saude === true ? "font-bold text-[#C79A4A]" : "text-gray-300"}>{teamHealthText(item) || "—"}</span>
@@ -1328,6 +1390,17 @@ export default function AdminPage() {
   );
 }
 
+function ParticipationBadge({status}:{status?:string|null}){
+  const color=status==="sim"?"border-green-500/40 bg-green-500/10 text-green-300":status==="nao"?"border-red-500/40 bg-red-500/10 text-red-300":status==="indefinido"?"border-amber-500/40 bg-amber-500/10 text-amber-200":"border-gray-600 bg-gray-800/40 text-gray-300";
+  return <span className={"inline-block rounded-lg border px-3 py-2 text-xs font-bold "+color}>{participationText(status)}</span>;
+}
+function ParticipationDetail({item}:{item:Inscrito}){
+  type History={previous_status:string|null;new_status:string;source:string;created_at:string};
+  const [history,setHistory]=useState<History[]|null>(null);
+  const [error,setError]=useState("");
+  useEffect(()=>{let active=true;adminRequest("?action=participation-history&id="+encodeURIComponent(item.id)).then(r=>r.json()).then(data=>{if(active){setHistory(data.history||[]);setError("");}}).catch(()=>{if(active)setError("Histórico indisponível.");});return()=>{active=false;};},[item.id,item.participacao_atualizada_em]);
+  return <div className="mt-4 space-y-3 rounded-2xl border border-[#C79A4A]/40 bg-[#090909] p-4"><h3 className="font-black text-[#E4BF79]">Participação · 1ª edição</h3><ParticipationBadge status={item.participacao_status}/>{item.participacao_atualizada_em&&<p className="text-xs leading-relaxed text-gray-400">Atualizada em {new Date(item.participacao_atualizada_em).toLocaleString("pt-BR")} · {item.participacao_origem==="ficha"?"Ficha de inscrição":"Página de confirmação"}</p>}<details className="border-t border-[#333] pt-3"><summary className="cursor-pointer text-sm font-bold text-gray-300">Histórico de respostas</summary>{error?<p className="mt-2 text-xs text-red-300">{error}</p>:history===null?<p className="mt-2 text-xs text-gray-400">Carregando...</p>:history.length===0?<p className="mt-2 text-xs text-gray-400">Nenhuma resposta registrada.</p>:<ul className="mt-2 space-y-3">{history.map((h,i)=><li key={h.created_at+"-"+i} className="border-l border-[#C79A4A]/40 pl-3 text-xs text-gray-300"><p className="font-semibold">{participationText(h.previous_status)} → {participationText(h.new_status)}</p><p className="mt-1 text-gray-400">{new Date(h.created_at).toLocaleString("pt-BR")} · {h.source==="ficha"?"Ficha":"Confirmação por CPF"}</p></li>)}</ul>}<p className="mt-3 text-xs text-gray-500">O histórico não comprova a identidade de quem respondeu por CPF.</p></details></div>;
+}
 function FichaCompleta({
   item,
   fechar,
@@ -1409,6 +1482,7 @@ function FichaCompleta({
               </div>
             )}
 
+            {item.categoria==="equipe"&&<ParticipationDetail item={item}/>}
             {ehMenor && (
               <div className="mt-4 bg-[#C79A4A]/10 border border-[#C79A4A]/40 rounded-2xl p-4">
                 <p className="text-[#C79A4A] font-black">Menor de idade</p>

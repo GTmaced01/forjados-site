@@ -324,15 +324,18 @@ Deno.serve(async (request) => {
     if (!['participante', 'equipe'].includes(categoria)) throw new Error('Informe uma categoria válida.');
 
     if (categoria !== proof.category) return denied();
-    const teamDetails = parseTeamDetails(form, categoria, ['4','5'].includes(String(form.get('form_version'))));
+    const teamDetails = parseTeamDetails(form, categoria, ['4','5','6'].includes(String(form.get('form_version'))));
     const teamError = Object.entries(teamDetails.errors)[0];
     if (teamError) throw new FieldError(teamError[0], teamError[1]);
 
+    // Older team forms did not ask about attendance. Preserve NULL for them.
+    const participacao = categoria === 'equipe' && form.get('form_version') === '6' ? readText(form,'participacao_status',20,true) : null;
+    if(participacao!==null&&!['sim','nao','indefinido'].includes(participacao))throw new FieldError('participacao_status','Informe se você vai participar da próxima edição.');
     const nome = readText(form, 'nome', 160, true);
     const cpfInput = readText(form, 'cpf', 20, true);
     const telefone = readText(form, 'telefone', 40, true);
     const email = readText(form, 'email', 254, true).toLowerCase();
-    const address = form.get('form_version') === '5' ? parseAddress(form) : null;
+    const address = ['5','6'].includes(String(form.get('form_version'))) ? parseAddress(form) : null;
     const addressError = address && Object.entries(address.errors)[0];
     if(addressError) throw new FieldError(addressError[0],addressError[1]);
     const endereco = address?.values.endereco ?? readText(form, 'endereco', 240, true);
@@ -340,7 +343,7 @@ Deno.serve(async (request) => {
     const dataNascimento = readText(form, 'data_nascimento', 10, true);
     const congrega = readText(form, 'congrega', 10, true);
     const igrejaInput = readText(form, 'igreja', 160, false);
-    const sexo = readText(form, 'sexo', 30, ['2', '3', '4', '5'].includes(String(form.get('form_version')))) || null;
+    const sexo = readText(form, 'sexo', 30, ['2', '3', '4', '5', '6'].includes(String(form.get('form_version')))) || null;
     if (sexo && !['homem', 'mulher', 'prefiro_nao_responder'].includes(sexo)) {
       throw new FieldError('sexo', 'Selecione Homem, Mulher ou Prefiro não responder.');
     }
@@ -449,6 +452,7 @@ Deno.serve(async (request) => {
       nome,
       categoria,
       ...teamDetails.values,
+      ...(participacao ? {participacao_status:participacao,participacao_atualizada_em:new Date().toISOString(),participacao_origem:'ficha'} : {}),
       cpf,
       telefone,
       email,

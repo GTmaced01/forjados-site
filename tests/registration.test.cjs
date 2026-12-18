@@ -365,3 +365,18 @@ test('v5 rejects missing number or invalid CEP before uploading documents',async
  const h=harness(),f=form();f.set('form_version','5');f.set('cep','999');f.set('logradouro','Rua Teste');f.set('uf','RJ');f.set('sexo','homem');
  assert.equal((await h.submit(f)).status,400);assert.ok(!h.writes.some(x=>x.operation==='upload'||x.table==='inscritos'));
 });
+
+function teamV6(status,category='equipe') {
+ const f=form({categoria:category});f.set('form_version','6');f.set('sexo','homem');
+ for(const [k,v] of Object.entries({cep:'01001-000',logradouro:'Rua Teste',numero_endereco:'123',bairro:'Centro',cidade:'Teste',uf:'SP'}))f.set(k,v);
+ if(status!==undefined)f.set('participacao_status',status);return f;
+}
+for(const status of ['sim','nao','indefinido'])test('team v6 stores participation '+status,async()=>{
+ const h=harness(),r=await h.submit(teamV6(status));assert.equal(r.status,201,await r.clone().text());const row=h.writes.find(x=>x.table==='inscritos'&&x.operation==='insert').row;assert.equal(row.participacao_status,status);assert.equal(row.participacao_origem,'ficha');assert.ok(row.participacao_atualizada_em);
+});
+for(const status of [undefined,'invalid'])test('team v6 rejects invalid/missing participation '+status,async()=>{
+ const h=harness(),r=await h.submit(teamV6(status));assert.equal(r.status,400);assert.ok((await r.json()).field_errors.participacao_status);assert.ok(!h.writes.some(x=>x.operation==='upload'||x.table==='inscritos'));
+});
+test('participant cannot set team participation',async()=>{
+ const h=harness(),f=teamV6('sim','participante');f.set('form_version','5');const r=await h.submit(f);assert.equal(r.status,201,await r.clone().text());const row=h.writes.find(x=>x.table==='inscritos'&&x.operation==='insert').row;assert.equal(row.participacao_status??null,null);
+});

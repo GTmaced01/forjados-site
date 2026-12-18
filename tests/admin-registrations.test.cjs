@@ -6,7 +6,7 @@ const id='00000000-0000-4000-8000-000000000001',admin='00000000-0000-4000-8000-0
 const row={id,nome:'Teste',categoria:'equipe',campo_extra:'preservado',foto_url:'https://example.supabase.co/functions/v1/registration-file?token='+token};
 const file={token,registration_id:id,bucket_id:'fotos',object_name:'foto.jpg',file_kind:'foto',revoked_at:null};
 function harness(options={}){
-  const tables={site_admins:options.nonAdmin?[]:[{user_id:admin}],inscritos:structuredClone(options.rows||[row]),registration_file_tokens:structuredClone(options.tokens||[file]),registration_deletion_jobs:structuredClone(options.jobs||[])},calls=[];
+  const tables={participation_settings:[{id:1,deadline:'2027-03-05'}],participation_history:[{registration_id:id,previous_status:null,new_status:'sim',source:'ficha',created_at:'2026-12-18T00:00:00Z'}],site_admins:options.nonAdmin?[]:[{user_id:admin}],inscritos:structuredClone(options.rows||[row]),registration_file_tokens:structuredClone(options.tokens||[file]),registration_deletion_jobs:structuredClone(options.jobs||[])},calls=[];
   let handler;
   const db={
     auth:{getClaims:async jwt=>options.invalidClaims?{error:{message:'invalid claims'}}:{data:{claims:{sub:admin,aal:options.aal||'aal2',session_id:id}},error:null},getUser:async jwt=>({data:{user:jwt==='valid'?{id:admin,user_metadata:{role:'admin'}}:null},error:jwt==='valid'?null:{message:'bad token'}})},
@@ -14,7 +14,7 @@ function harness(options={}){
       const filters=[];let key,maximum=Infinity,single=false,patch;
       const q={
         select(){return q},eq(k,v){filters.push(r=>r[k]===v);return q},gt(k,v){filters.push(r=>r[k]>v);return q},is(k,v){filters.push(r=>(r[k]??null)===v);return q},
-        order(k){key=k;return q},limit(n){maximum=n;return q},maybeSingle(){single=true;return q},update(value){patch=value;return q},
+        order(k){key=k;return q},limit(n){maximum=n;return q},maybeSingle(){single=true;return q},single(){single=true;return q},update(value){patch=value;return q},
         then(resolve,reject){calls.push({operation:patch?'update':'select',table});let result=(tables[table]||[]).filter(r=>filters.every(f=>f(r)));if(key)result.sort((a,b)=>String(a[key]).localeCompare(String(b[key])));result=result.slice(0,maximum);if(patch)result.forEach(r=>Object.assign(r,patch));return Promise.resolve({data:single?result[0]||null:result,error:null}).then(resolve,reject)}
       };return q;
     },
@@ -96,4 +96,16 @@ test('trust requires AAL2 and binds operation to verified session; revoke does n
  const h=harness();const trusted=await h.request('?action=trust',{method:'POST'});assert.equal(trusted.status,200);
  const call=h.calls.find(c=>c.name==='site_admin_session_control');assert.equal(call.args.p_user_id,admin);assert.equal(call.args.p_session_id,id);assert.equal(call.args.p_action,'trust');
  assert.equal((await h.request('?action=revoke',{method:'POST'})).status,200);
+});
+
+test('participation settings, history and changes require AAL2 admin',async()=>{
+ const update=deadline=>({method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'participation-deadline',deadline})});
+ for(const h of [harness({aal:'aal1'}),harness({nonAdmin:true}),harness({expiredSession:true})]){
+ for(const q of ['?action=participation-settings','?action=participation-statuses','?action=participation-history&id='+id])assert.equal((await h.request(q)).status,403);
+ assert.equal((await h.request('',update('2027-03-06'))).status,403);
+ }
+ const h=harness();assert.equal((await(await h.request('?action=participation-settings')).json()).deadline,'2027-03-05');
+ assert.equal((await h.request('',update('2027-02-30'))).status,400);
+ assert.equal((await(await h.request('',update('2027-03-06'))).json()).deadline,'2027-03-06');
+ assert.equal((await(await h.request('?action=participation-history&id='+id)).json()).history[0].new_status,'sim');
 });

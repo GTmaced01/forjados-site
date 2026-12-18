@@ -1,5 +1,5 @@
 import { initBotId } from "botid/client/core";
 
 initBotId({
-  protect: [{ path: "/api/registration-challenge", method: "POST", advancedOptions: { checkLevel: "basic" } }],
+  protect: [{ path: "/api/registration-challenge", method: "POST", advancedOptions: { checkLevel: "basic" } }, { path: "/api/participacao", method: "POST", advancedOptions: { checkLevel: "basic" } }],
 });

@@ -54,6 +54,7 @@ function fillValid(view) {
     sexo: 'homem', camisa: 'M', alergias: 'Não', medicamentos: 'Não', condicao_saude: 'Não',
     restricao_alimentar: 'Não', contato_emergencia_nome: 'Contato', contato_emergencia_telefone: '21999999999',
   })) change(view, name, value);
+  if (field(view, 'participacao_status')) change(view, 'participacao_status', 'indefinido');
   if (field(view, 'equipe_experiencia_saude')) change(view, 'equipe_experiencia_saude', 'nao');
   const photo = new File(['photo'], 'foto.jpg', { type: 'image/jpeg' });
   fireEvent.change(field(view, 'foto'), { target: { files: [photo] } });
@@ -78,7 +79,7 @@ for (const categoria of ['participante', 'equipe']) {
     fireEvent.click(view.getByRole('button', { name: 'FINALIZAR INSCRIÇÃO' }));
     flushFrame();
     const invalid = [...view.container.querySelectorAll('[aria-invalid="true"]')];
-    assert.equal(invalid.length, 22);
+    assert.equal(invalid.length, categoria === 'equipe' ? 23 : 22);
     for (const control of invalid) {
       assert.ok(control.required, control.name);
       const message = document.getElementById(control.getAttribute('aria-describedby').split(' ').at(-1));
@@ -142,7 +143,8 @@ test('dados válidos da equipe enviam sexo sem gravidez oculta e mostram duplici
   assert.equal(submitted.get('sexo'), 'homem');
   assert.equal(submitted.get('gestante'), null);
   assert.equal(submitted.get('categoria'), 'equipe');
-  assert.equal(submitted.get('form_version'), '5');
+  assert.equal(submitted.get('form_version'), '6');
+  assert.equal(submitted.get('participacao_status'), 'indefinido');
   assert.equal(document.activeElement.id, field(view, 'cpf').id);
   assert.ok(document.getElementById(field(view, 'cpf').id + '-error').textContent.includes('CPF'));
 });
@@ -262,7 +264,8 @@ test('inscrição de equipe envia seleções múltiplas e detalhes de saúde e l
   assert.deepEqual(submitted.getAll('equipe_areas_interesse'), ['cozinha', 'saude', 'outros']);
   assert.equal(submitted.get('equipe_area_outros'), 'Apoio musical');
   assert.equal(submitted.get('equipe_experiencia_saude_detalhes'), 'Técnico em enfermagem');
-  assert.equal(submitted.get('form_version'), '5');
+  assert.equal(submitted.get('form_version'), '6');
+  assert.equal(submitted.get('participacao_status'), 'indefinido');
   assert.equal(view.container.querySelectorAll('[name="equipe_areas_interesse"]:checked').length, 0);
   assert.equal(field(view, 'equipe_experiencia_saude'), null);
   assert.equal(field(view, 'equipe_area_outros'), null);
@@ -324,4 +327,33 @@ test('Não sei meu CEP permite pesquisa e seleção; falha permite preenchimento
  await act(async()=>change(view,'cep','99999999'));assert.ok(view.getByText('Consulta indisponível'));
  fireEvent.click(view.getByRole('button',{name:'Preencher manualmente'}));change(view,'cep','');
  assert.equal(field(view,'cep').required,false);assert.equal(field(view,'cep_manual').value,'true');
+});
+
+test('team participation question has 3 options, absent from participant form',()=>{
+ const t=render(React.createElement(RegistrationForm,{categoria:'equipe'}));
+ assert.deepEqual([...field(t,'participacao_status').options].map(o=>o.value),['','sim','nao','indefinido']);
+ assert.ok(field(t,'participacao_status').required);t.unmount();
+ const p=render(React.createElement(RegistrationForm,{categoria:'participante'}));assert.equal(field(p,'participacao_status'),null);
+});
+
+const Confirmation=load('app/confirmacao/ParticipationConfirmation.tsx').default;
+test('confirmation missing CPF displays a direct link to team registration',async()=>{
+ globalThis.fetch=async()=>({ok:true,json:async()=>({found:false})});
+ const view=render(React.createElement(Confirmation,{deadline:'2027-03-05'}));
+ assert.ok(view.getByText('05/03/2027'));change(view,'cpf','52998224725');
+ await act(async()=>fireEvent.click(view.getByRole('button',{name:'LOCALIZAR INSCRIÇÃO'})));
+ assert.equal(view.getByRole('link',{name:'PREENCHER FICHA'}).getAttribute('href'),'/inscricaoequipe');
+});
+test('confirmation shows previous answer and allows changing it without creating a second registration',async()=>{
+ const calls=[];globalThis.fetch=async(_url,init)=>{const body=JSON.parse(init.body);calls.push(body);return{ok:true,json:async()=>body.action==='lookup'?{found:true,answer:'nao',ticket:'ticket',token:'token'}:{ok:true,answer:body.answer}};};
+ const view=render(React.createElement(Confirmation,{deadline:'2027-03-05'}));change(view,'cpf','52998224725');
+ await act(async()=>fireEvent.click(view.getByRole('button',{name:'LOCALIZAR INSCRIÇÃO'})));
+ assert.ok(view.getByText('Não participará'));fireEvent.click(view.getByRole('button',{name:'ALTERAR RESPOSTA'}));fireEvent.click(view.getByRole('radio',{name:/Sim, vou participar/}));
+ await act(async()=>fireEvent.click(view.getByRole('button',{name:'SALVAR MINHA RESPOSTA'})));
+ assert.ok(view.getByText('Resposta registrada!'));assert.deepEqual(calls[1],{action:'save',ticket:'ticket',token:'token',answer:'sim'});
+});
+for(const answer of [null,'indefinido'])test('confirmation allows previously undecided/unanswered team member to answer: '+answer,async()=>{
+ globalThis.fetch=async()=>({ok:true,json:async()=>({found:true,answer,ticket:'ticket',token:'token'})});
+ const view=render(React.createElement(Confirmation,{deadline:'2027-03-05'}));change(view,'cpf','52998224725');
+ await act(async()=>fireEvent.click(view.getByRole('button',{name:'LOCALIZAR INSCRIÇÃO'})));assert.ok(view.getByRole('radio',{name:/Não vou participar/}));assert.ok(view.getByRole('button',{name:'SALVAR MINHA RESPOSTA'}).disabled);
 });

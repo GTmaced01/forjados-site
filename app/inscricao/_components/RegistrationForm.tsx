@@ -5,6 +5,8 @@ import Link from "next/link";
 import type { InputHTMLAttributes, ReactNode } from "react";
 import AddressFields from "./AddressFields";
 import SiteFooter from "../../_components/SiteFooter";
+import {PARTICIPATION_OPTIONS, PARTICIPATION_PATH, formatParticipationDeadline} from "../../lib/participation";
+import {EDITION_DATE_LABEL} from "../../lib/edition";
 import { isHostChurch } from "../../../supabase/functions/_shared/church";
 import { TEAM_AREAS } from "../../../supabase/functions/_shared/team";
 import { calcularIdade, prepareRegistration, SEX_OPTIONS, validateRegistration } from "../../lib/registration-validation";
@@ -52,7 +54,7 @@ function CheckboxTermo({ id, name, checked, onChange, children, required = false
     </div>
   );
 }
-export function RegistrationForm({ categoria = "participante" }: { categoria?: "participante" | "equipe" }) {
+export function RegistrationForm({ categoria = "participante", deadline = null }: { categoria?: "participante" | "equipe"; deadline?: string|null }) {
   const [carregando, setCarregando] = useState(false);
   const [mensagem, setMensagem] = useState("");
   const [sucesso, setSucesso] = useState(false);
@@ -189,10 +191,10 @@ export function RegistrationForm({ categoria = "participante" }: { categoria?: "
               <p className="mt-2 text-sm text-gray-400">Os documentos enviados são protegidos e não ficam disponíveis publicamente.</p>
             </div>
           </div>
-          {mensagem && <div role={sucesso ? "status" : "alert"} className={"mb-6 rounded-2xl border bg-[#181818] p-4 font-medium " + (sucesso ? "border-[#C79A4A] text-[#C79A4A]" : "border-red-400 text-red-300")}>{mensagem}</div>}
+          {mensagem && <div role={sucesso ? "status" : "alert"} className={"mb-6 rounded-2xl border bg-[#181818] p-4 font-medium " + (sucesso ? "border-[#C79A4A] text-[#C79A4A]" : "border-red-400 text-red-300")}>{mensagem}{sucesso&&categoria==="equipe"&&<p className="mt-3 text-sm text-gray-200">Se precisar alterar sua resposta de participação, acesse <Link href={PARTICIPATION_PATH} className="font-bold text-[#E0B561] underline">Confirmar participação</Link>.</p>}</div>}
           <form noValidate onSubmit={enviarFormulario} onChange={handleChange} className="rounded-[32px] border border-[#2A2A2A] bg-[#181818] p-5 sm:p-8">
             <input type="hidden" name="categoria" value={categoria} />
-            <input type="hidden" name="form_version" value="5" />
+            <input type="hidden" name="form_version" value={categoria === "equipe" ? "6" : "5"} />
             <div className="absolute -left-[10000px]" aria-hidden="true"><label>Website<input name="website" type="text" tabIndex={-1} autoComplete="off" /></label></div>
             <p className="mb-8 text-sm text-gray-300">Os campos marcados com <span className="font-bold text-[#C79A4A]">*</span> são obrigatórios.</p>
             <fieldset disabled={carregando} className="space-y-8">
@@ -267,6 +269,12 @@ export function RegistrationForm({ categoria = "participante" }: { categoria?: "
                 <CheckboxTermo id={idFor("aceitou_politica")} name="aceitou_politica" checked={aceitouPolitica} onChange={setAceitouPolitica} required error={errors.aceitou_politica}>Declaro que li e concordo com a <a href="/politica-de-privacidade" target="_blank" rel="noopener noreferrer" className="font-bold text-[#C79A4A]" onClick={event => event.stopPropagation()}>Política de Privacidade</a> do Projeto FORJADOS.</CheckboxTermo>
                 <CheckboxTermo id={idFor("autoriza_uso_imagem")} name="autoriza_uso_imagem" checked={autorizaUsoImagem} onChange={setAutorizaUsoImagem}>Autorizo o uso da minha imagem, voz e depoimentos para divulgação institucional do Projeto FORJADOS. <span className="text-gray-400">Esta autorização é opcional.</span></CheckboxTermo>
               </div>
+              {categoria==="equipe"&&<section className="space-y-4 rounded-3xl border border-[#C79A4A]/60 bg-[#111111] p-5 sm:p-6" aria-labelledby={idFor("participacao-titulo")}>
+                <h2 id={idFor("participacao-titulo")} className="text-2xl font-black text-[#C79A4A]">Confirmação de participação</h2>
+                <p className="text-sm leading-relaxed text-gray-300">Primeira edição: <strong>{EDITION_DATE_LABEL}</strong>. {deadline&&<>Informe sua decisão até <strong className="text-[#E0B561]">{formatParticipationDeadline(deadline)}</strong>.</>}</p>
+                {selectField("participacao_status","Você vai participar da próxima edição do FORJADOS?",PARTICIPATION_OPTIONS)}
+                <p className="text-sm leading-relaxed text-gray-400">Se ainda não souber, selecione “Ainda não sei”. Você poderá confirmar ou alterar sua resposta depois na <Link href={PARTICIPATION_PATH} target="_blank" rel="noopener noreferrer" className="font-semibold text-[#E0B561] underline">página de confirmação de participação</Link>, usando seu CPF. A confirmação não define sua função ou escala.</p>
+              </section>}
               <button type="submit" disabled={carregando} className="flex w-full items-center justify-center gap-3 rounded-2xl bg-[#C79A4A] py-5 text-xl font-black text-black transition-colors hover:bg-[#E0B561] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#F39A4B] disabled:opacity-60">
                 {carregando && <span className="h-5 w-5 animate-spin rounded-full border-4 border-black/20 border-t-black" />}
                 {carregando ? "ENVIANDO INSCRIÇÃO..." : "FINALIZAR INSCRIÇÃO"}

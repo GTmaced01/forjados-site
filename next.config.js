@@ -16,6 +16,7 @@ const nextConfig = {
         { key: 'X-Robots-Tag', value: 'noindex, nofollow, noarchive' },
       ] },
       { source: '/equipe', headers: [{ key: 'X-Robots-Tag', value: 'noindex, nofollow, noarchive' }] },
+      { source: '/confirmacao', headers: [{ key: 'X-Robots-Tag', value: 'noindex, nofollow, noarchive' }] },
       { source: '/inscricaoequipe', headers: [{ key: 'X-Robots-Tag', value: 'noindex, nofollow, noarchive' }] },
     ];
   },

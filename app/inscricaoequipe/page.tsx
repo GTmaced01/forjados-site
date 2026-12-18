@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { readParticipationDeadline } from "../lib/participation-deadline";
 import { RegistrationForm } from "../inscricao/_components/RegistrationForm";
 
 export const metadata: Metadata = {
@@ -6,6 +7,6 @@ export const metadata: Metadata = {
   robots: { index: false, follow: false },
 };
 
-export default function InscricaoEquipePage() {
-  return <RegistrationForm categoria="equipe" />;
+export default async function InscricaoEquipePage() {
+  return <RegistrationForm categoria="equipe" deadline={await readParticipationDeadline()} />;
 }

@@ -4,7 +4,7 @@ import { createHash } from 'node:crypto';
 
 const base = new URL(process.env.SITE_URL || 'http://localhost:3100');
 const api = new URL('https://oxdskhrbfslrjakutoye.supabase.co/functions/v1/');
-const pages = ['/', '/equipe', '/inscricao', '/inscricao-segura', '/inscricaoequipe', '/admin', '/admin/redefinir-senha', '/termo-de-ciencia', '/politica-de-privacidade'];
+const pages = ['/', '/equipe', '/inscricao', '/inscricao-segura', '/inscricaoequipe', '/confirmacao', '/admin', '/admin/redefinir-senha', '/termo-de-ciencia', '/politica-de-privacidade'];
 
 // Allow a freshly started local server to become ready before checking pages.
 if (['localhost', '127.0.0.1'].includes(base.hostname)) {
@@ -34,7 +34,7 @@ for (const path of pages) {
   const scripts = [...html.matchAll(/<script\b[^>]*>/g)];
   assert.ok(scripts.length && scripts.every(match => match[0].includes('nonce="' + nonce + '"') || /type="application\/ld\+json"/.test(match[0])), path + ': script nonces');
   assert.match(response.headers.get('cache-control') || '', /no-store/, path + ': nonce responses must not be cached');
-  if (path.startsWith('/admin') || path === '/inscricaoequipe' || path === '/equipe') assert.match(response.headers.get('x-robots-tag') || '', /noindex/, path);
+  if (path.startsWith('/admin') || path === '/inscricaoequipe' || path === '/equipe' || path === '/confirmacao') assert.match(response.headers.get('x-robots-tag') || '', /noindex/, path);
   if (path === '/' || path === '/equipe') {
     assert.ok(html.includes('data-edition-countdown') && html.includes('2027-03-12') && html.includes('2027-03-13') && html.includes('2027-03-14'),path+': edition countdown and dates');
   }
@@ -47,6 +47,7 @@ for (const path of pages) {
     assert.ok(html.includes('Pesquisar dúvidas frequentes')&&html.includes('Interesse não é escala confirmada.'));
     assert.ok(html.includes('official-footer'));
   }
+  if(path === '/confirmacao') { assert.ok(html.includes('name="cpf"') && html.includes('href="/inscricaoequipe"')); }
   if (path === '/inscricao' || path === '/inscricao-segura' || path === '/inscricaoequipe') {
     for (const field of ['nome', 'cpf', 'foto', 'sexo', 'aceitou_termo', 'aceitou_politica']) {
       assert.ok(html.includes('name="' + field + '"'), path + ': ' + field);
@@ -60,7 +61,8 @@ for (const path of pages) {
     assert.ok(html.includes('official-footer') && html.includes('forjados.ofc@gmail.com'), path + ': shared footer');
     assert.ok(html.includes('bg-[#C79A4A]'), path + ': golden CTA');
     assert.ok(html.includes('são obrigatórios.'), path + ': required-field instructions');
-    assert.match(html, new RegExp('name="form_version"[^>]*value="' + '5' + '"'), path + ': form version');
+    assert.match(html, new RegExp('name="form_version"[^>]*value="' + (category === 'equipe' ? '6' : '5') + '"'), path + ': form version');
+    assert.equal(html.includes('name="participacao_status"'),category === 'equipe');
     if (category === 'equipe') {
       assert.equal((html.match(/name="equipe_areas_interesse"/g) || []).length, 14, path + ': all team interests');
       assert.ok(!html.includes('name="equipe_experiencia_saude"'), path + ': health experience starts hidden until Saúde is selected');
@@ -68,6 +70,7 @@ for (const path of pages) {
     } else {
       assert.ok(!html.includes('name="equipe_areas_interesse"') && !html.includes('name="equipe_experiencia_saude"'), path + ': team questions must not be shown to participants');
     }
+    assert.equal(html.includes('name="participacao_status"'),category === 'equipe');
     if (category === 'equipe') {
       assert.ok(html.includes('FICHA DE INSCRIÇÃO · EQUIPE'));
       assert.match(html, /name="robots" content="noindex, nofollow"/);

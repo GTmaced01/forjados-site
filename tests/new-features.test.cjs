@@ -28,3 +28,11 @@ test('CEP API inputs are validated and arbitrary paths cannot be proxied',()=>{
  assert.equal(cep.cepLookupPath(new URLSearchParams({uf:'RJ',cidade:'../abc',logradouro:'Rua Teste'})),null);
  assert.equal(cep.normalizeCep({erro:true}),null);
 });
+
+test('participation exports never include participant records, distinguish undecided and no answer',()=>{
+ const rows=[{id:1,categoria:'equipe',participacao_status:'sim'},{id:2,categoria:'equipe',participacao_status:'nao'},{id:3,categoria:'equipe',participacao_status:'indefinido'},{id:4,categoria:'equipe'},{id:5,categoria:'participante',participacao_status:'sim'}];
+ for(const [i,key] of ['sim','nao','indefinido','sem_resposta'].entries()){
+ const select=scope=>x.selectExport(rows,scope,'participacao_'+key,()=>false,()=>false);
+ assert.deepEqual(Array.from(select('todos'),r=>r.id),[i+1]);assert.deepEqual(Array.from(select('equipe'),r=>r.id),[i+1]);assert.equal(select('participante').length,0);
+ }
+});
