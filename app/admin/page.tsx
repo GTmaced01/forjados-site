@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { supabase } from "../lib/supabase";
+import { loadAllAdminRows, paginateAdminRows, ADMIN_PAGE_SIZES } from "../lib/admin-pagination";
 import { selectExport, shirtCounts, exportFilename, type ExportScope, type ExportKind } from "../lib/admin-export";
 import { clearTrustedDevice, clearAdminSession, persistTrustedDevice, adminTrustExpiry } from "../lib/admin-auth-storage";
 import AdminMfa from "./_components/AdminMfa";
@@ -193,6 +194,11 @@ export default function AdminPage() {
   const [carregando, setCarregando] = useState(false);
   const [carregandoInscritos, setCarregandoInscritos] = useState(false);
   const [inscritos, setInscritos] = useState<Inscrito[]>([]);
+  const [dadosCompletos, setDadosCompletos] = useState(false);
+  const [erroLista, setErroLista] = useState("");
+  const [porPagina, setPorPagina] = useState(25);
+  const [paginacao, setPaginacao] = useState({ key: "", page: 1 });
+  const listRequest = useRef<AbortController | null>(null);
   const [busca, setBusca] = useState("");
   const [filtroAreaEquipe, setFiltroAreaEquipe] = useState("");
   const [filtroSaudeEquipe, setFiltroSaudeEquipe] = useState("");
@@ -322,14 +328,14 @@ export default function AdminPage() {
 
   async function verificarSessao() {
     const { data } = await supabase.auth.getSession();
-    if (!data.session) {setLogado(false);setMfaRequired(false);setInscritos([]);setSelecionado(null);setExclusao(null);setTrustUntil(0);setSessionExpiry(0);return;}
+    if (!data.session) {setLogado(false);setMfaRequired(false);limparInscritos();setSelecionado(null);setExclusao(null);setTrustUntil(0);setSessionExpiry(0);return;}
     try {
       const status = await (await adminRequest("?action=session")).json();
-      if(status.reauth_required){await supabase.auth.signOut({scope:"local"});clearTrustedDevice();setMfaRequired(false);setLogado(false);setInscritos([]);setSelecionado(null);setExclusao(null);setMensagemLogin("Sessão expirada. Entre novamente e confirme o código de segurança.");return;}
+      if(status.reauth_required){await supabase.auth.signOut({scope:"local"});clearTrustedDevice();setMfaRequired(false);setLogado(false);limparInscritos();setSelecionado(null);setExclusao(null);setMensagemLogin("Sessão expirada. Entre novamente e confirme o código de segurança.");return;}
       const { data: assurance, error } = await supabase.auth.mfa.getAuthenticatorAssuranceLevel();
       if (error || !assurance) throw new Error("Não foi possível verificar a autenticação.");
       if (status.mfa_required || assurance.currentLevel !== "aal2") {
-        setLogado(false); setInscritos([]); setSelecionado(null); setExclusao(null);
+        setLogado(false); limparInscritos(); setSelecionado(null); setExclusao(null);
         setSenha(""); setMfaRequired(true);
         return;
       }
@@ -343,7 +349,7 @@ export default function AdminPage() {
       await supabase.auth.signOut({ scope: "local" });
       setLogado(false);
       setMfaRequired(false);
-      setInscritos([]);
+      limparInscritos();
       setMensagemLogin("Acesso restrito à administração. Entre com uma conta autorizada.");
     }
   }
@@ -351,9 +357,9 @@ export default function AdminPage() {
   useEffect(() => {
     verificarSessao();
     const { data: { subscription } } = supabase.auth.onAuthStateChange(event => {
-      if (event === "SIGNED_OUT") { setMfaRequired(false); setLogado(false); setInscritos([]); setSelecionado(null); setExclusao(null); }
+      if (event === "SIGNED_OUT") { setMfaRequired(false); setLogado(false); limparInscritos(); setSelecionado(null); setExclusao(null); }
     });
-    return () => subscription.unsubscribe();
+    return () => { subscription.unsubscribe(); listRequest.current?.abort(); listRequest.current = null; };
   }, []);
 
   async function confirmarMfa(trust:boolean){
@@ -414,7 +420,7 @@ export default function AdminPage() {
     setConfirmarLogout(false);
     setMfaRequired(false);
     setLogado(false);
-    setInscritos([]);
+    limparInscritos();
     setSelecionado(null);
     setExclusao(null);
     setEmail("");
@@ -422,32 +428,66 @@ export default function AdminPage() {
     setMensagemLogin("");
   }
 
-  async function carregarInscritos() {
-    setCarregandoInscritos(true);
-
-    const { data, error } = await supabase
-      .from("inscritos")
-      .select("*")
-      .order("created_at", { ascending: false });
-
+  function limparInscritos() {
+    listRequest.current?.abort();
+    listRequest.current = null;
+    setInscritos([]);
+    setDadosCompletos(false);
     setCarregandoInscritos(false);
+    setErroLista("");
+    setMenuExportarAberto(false);
+    setPaginacao({ key: "", page: 1 });
+  }
 
-    if (error) {
-      alert("Erro ao carregar inscritos: " + error.message);
-      return;
+  async function carregarInscritos() {
+    listRequest.current?.abort();
+    const controller = new AbortController();
+    listRequest.current = controller;
+    setCarregandoInscritos(true);
+    setDadosCompletos(false);
+    setInscritos([]);
+    setSelecionado(null);
+    setExclusao(null);
+    setErroLista("");
+    setMenuExportarAberto(false);
+    try {
+      const rows = await loadAllAdminRows<Inscrito>(async (cursor, size, signal) => {
+        let query = supabase.from("inscritos").select("*").order("id", { ascending: true }).limit(size);
+        if (cursor) query = query.gt("id", cursor);
+        const { data, error } = await query.abortSignal(signal);
+        if (error || !data) throw new Error("Falha na consulta.");
+        return data as Inscrito[];
+      }, controller.signal);
+      // A session expiring during a scan can make RLS return zero rows rather than an error.
+      const status = await (await adminRequest("?action=session")).json();
+      if (status.ok !== true || status.reauth_required || status.mfa_required !== false || !(Date.parse(status.expires_at) > Date.now())) throw new Error("Sessão inválida.");
+      if (listRequest.current !== controller || controller.signal.aborted) return;
+      setInscritos(rows);
+      setDadosCompletos(true);
+    } catch {
+      if (listRequest.current !== controller || controller.signal.aborted) return;
+      setInscritos([]);
+      setSelecionado(null);
+      setExclusao(null);
+      setErroLista("Não foi possível carregar todas as inscrições. Atualize o painel ou entre novamente. Nenhuma lista parcial será exportada.");
+    } finally {
+      if (listRequest.current === controller) {
+        listRequest.current = null;
+        setCarregandoInscritos(false);
+      }
     }
-
-    setInscritos(data || []);
   }
 
   async function alterarStatus(id: string, novoStatus: string) {
-    const { error } = await supabase
+    if (!dadosCompletos || !["pendente", "pago", "cancelado"].includes(novoStatus)) return;
+    const { data, error } = await supabase
       .from("inscritos")
       .update({ pagamento_status: novoStatus })
-      .eq("id", id);
+      .eq("id", id)
+      .select("id").maybeSingle();
 
-    if (error) {
-      alert("Erro ao alterar status: " + error.message);
+    if (error || !data) {
+      alert("Não foi possível alterar o status. Atualize o painel e confira sua sessão.");
       return;
     }
 
@@ -457,22 +497,19 @@ export default function AdminPage() {
       )
     );
 
-    if (selecionado?.id === id) {
-      setSelecionado({
-        ...selecionado,
-        pagamento_status: novoStatus,
-      });
-    }
+    setSelecionado(current => current?.id === id ? { ...current, pagamento_status: novoStatus } : current);
   }
 
   async function salvarObservacaoAdmin(id: string, observacao: string) {
-    const { error } = await supabase
+    if (!dadosCompletos) return false;
+    const { data, error } = await supabase
       .from("inscritos")
       .update({ observacao_admin: observacao })
-      .eq("id", id);
+      .eq("id", id)
+      .select("id").maybeSingle();
 
-    if (error) {
-      alert("Erro ao salvar observação: " + error.message);
+    if (error || !data) {
+      alert("Não foi possível salvar a observação. Atualize o painel e confira sua sessão.");
       return false;
     }
 
@@ -482,12 +519,7 @@ export default function AdminPage() {
       )
     );
 
-    if (selecionado?.id === id) {
-      setSelecionado({
-        ...selecionado,
-        observacao_admin: observacao,
-      });
-    }
+    setSelecionado(current => current?.id === id ? { ...current, observacao_admin: observacao } : current);
 
     return true;
   }
@@ -607,11 +639,16 @@ export default function AdminPage() {
       (filtro === "menores" && idadeCalculada < 18) ||
       (filtro === "aniversariantes" &&
         ehAniversarianteDoMes(item.data_nascimento)) ||
+      (filtro === "pendente" && statusNormalizado !== "pago" && statusNormalizado !== "cancelado") ||
       filtro === statusNormalizado;
 
     const bateParticipacao=filtroParticipacao==="todos"||(item.categoria==="equipe"&&participationMatches(item.participacao_status,filtroParticipacao));
     return bateBusca && bateFiltro && bateParticipacao && (categoria === "participante" || matchesTeamFilters(item, filtroAreaEquipe, filtroSaudeEquipe));
   });
+
+  const paginationKey = JSON.stringify([busca, categoria, filtro, filtroAreaEquipe, filtroSaudeEquipe, filtroParticipacao, porPagina]);
+  const paginaDados = paginateAdminRows(inscritosFiltrados, paginacao.key === paginationKey ? paginacao.page : 1, porPagina);
+  const irParaPagina = (page: number) => setPaginacao({ key: paginationKey, page });
 
   const equipeAtual=inscritosCategoria.filter(item=>item.categoria==="equipe");
   const pagos = listaPagos.length;
@@ -766,6 +803,10 @@ export default function AdminPage() {
   }
 
   function exportarPorCategoria(kind:ExportKind) {
+    if (!dadosCompletos || carregandoInscritos) {
+      setMensagemAdmin("Carregue todas as inscrições antes de exportar.");
+      return;
+    }
     const lista=selectExport(inscritos,exportScope,kind,
       item=>calcularIdadePorNascimento(item.data_nascimento,item.idade)<18,
       item=>ehAniversarianteDoMes(item.data_nascimento));
@@ -890,7 +931,7 @@ export default function AdminPage() {
               </button>
               <button
                 onClick={carregarInscritos}
-                disabled={carregandoInscritos}
+                disabled={carregandoInscritos || excluindo || backupEmAndamento || limpandoAnexos}
                 className="bg-black/40 border border-[#2A2A2A] hover:border-[#C79A4A] px-5 py-3 rounded-2xl font-bold transition-all disabled:opacity-60 flex items-center justify-center gap-2"
               >
                 {carregandoInscritos && (
@@ -903,7 +944,8 @@ export default function AdminPage() {
               <div className="relative">
                 <button
                   onClick={() => { if(!menuExportarAberto&&categoria!=="todos")setExportScope(categoria);setMenuExportarAberto(!menuExportarAberto); }}
-                  className="bg-[#C79A4A] hover:bg-yellow-600 text-black px-5 py-3 rounded-2xl font-black w-full sm:w-auto transition-all"
+                  disabled={!dadosCompletos || carregandoInscritos}
+                  className="bg-[#C79A4A] hover:bg-yellow-600 text-black px-5 py-3 rounded-2xl font-black w-full sm:w-auto transition-all disabled:opacity-50"
                 >
                   Exportar
                 </button>
@@ -1096,18 +1138,21 @@ export default function AdminPage() {
               </BotaoFiltro>
             </div>
 
-            <p className="text-gray-500 text-sm">
-              Exibindo{" "}
-              <span className="text-[#C79A4A] font-bold">
-                {inscritosFiltrados.length}
-              </span>{" "}
-              de{" "}
-              <span className="text-white font-bold">{inscritosCategoria.length}</span>{" "}
-              inscritos.
-            </p>
+            <div className="flex flex-wrap items-center justify-between gap-3 text-sm text-gray-400">
+              <p aria-live="polite">
+                Exibindo <span className="text-[#C79A4A] font-bold">{paginaDados.start}–{paginaDados.end}</span> de <span className="text-white font-bold">{inscritosFiltrados.length}</span> resultados ({inscritosCategoria.length} na categoria).
+              </p>
+              <label className="flex items-center gap-2">
+                Por página
+                <select value={porPagina} onChange={e => setPorPagina(Number(e.target.value))} className="rounded-xl border border-[#444] bg-[#090909] px-3 py-2 text-white">
+                  {ADMIN_PAGE_SIZES.map(size => <option key={size} value={size}>{size}</option>)}
+                </select>
+              </label>
+            </div>
           </div>
         </div>
 
+        {erroLista && <div role="alert" className="mb-6 rounded-2xl border border-red-800 bg-[#121212] p-4 text-red-300">{erroLista}</div>}
         {carregandoInscritos && (
           <div className="mb-6 bg-[#121212] border border-[#C79A4A]/40 rounded-2xl p-4 text-[#C79A4A] font-bold flex items-center gap-3 animate-fade-in">
             <span className="w-5 h-5 border-4 border-[#C79A4A]/30 border-t-[#C79A4A] rounded-full animate-spin" />
@@ -1140,7 +1185,7 @@ export default function AdminPage() {
               </thead>
 
               <tbody>
-                {inscritosFiltrados.map((item) => {
+                {paginaDados.items.map((item) => {
                   const idadeCalculada = calcularIdadePorNascimento(
                     item.data_nascimento,
                     item.idade
@@ -1326,10 +1371,21 @@ export default function AdminPage() {
             </table>
           </div>
 
-          {inscritosFiltrados.length === 0 && (
+          {dadosCompletos && inscritosFiltrados.length === 0 && (
             <div className="p-12 text-center text-gray-400">
               Nenhum inscrito encontrado.
             </div>
+          )}
+          {dadosCompletos && inscritosFiltrados.length > 0 && (
+            <nav aria-label="Paginação de inscrições" className="flex flex-wrap items-center justify-center gap-2 border-t border-[#333] p-4 text-sm">
+              {([{ label: "Primeira", page: 1, disabled: paginaDados.page === 1 },
+                { label: "Anterior", page: paginaDados.page - 1, disabled: paginaDados.page === 1 }] as const).map(button =>
+                <button key={button.label} type="button" disabled={button.disabled} onClick={() => irParaPagina(button.page)} className="rounded-xl border border-[#444] px-3 py-2 font-semibold hover:border-[#C79A4A] disabled:opacity-40">{button.label}</button>)}
+              <span aria-live="polite" className="px-2 text-[#E4BF79] font-bold">Página {paginaDados.page} de {paginaDados.totalPages}</span>
+              {([{ label: "Próxima", page: paginaDados.page + 1, disabled: paginaDados.page === paginaDados.totalPages },
+                { label: "Última", page: paginaDados.totalPages, disabled: paginaDados.page === paginaDados.totalPages }] as const).map(button =>
+                <button key={button.label} type="button" disabled={button.disabled} onClick={() => irParaPagina(button.page)} className="rounded-xl border border-[#444] px-3 py-2 font-semibold hover:border-[#C79A4A] disabled:opacity-40">{button.label}</button>)}
+            </nav>
           )}
         </div>
       </section>

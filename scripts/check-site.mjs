@@ -79,6 +79,11 @@ for (const path of pages) {
   console.log('OK page ' + path);
 }
 
+const passwordCheck = await fetch(new URL('/api/admin/password-check', base), { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ prefix: 'ABCDE' }) });
+assert.equal(passwordCheck.status, 401, 'password-check proxy must require authentication');
+assert.match(passwordCheck.headers.get('cache-control') || '', /no-store/);
+console.log('OK password-check proxy rejects unauthenticated requests');
+
 const pdf = await fetch(new URL('/modelo-autorizacao-menor.pdf', base));
 assert.equal(pdf.status, 200);
 assert.match(pdf.headers.get('content-type') || '', /application\/pdf/);
