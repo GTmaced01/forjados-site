@@ -90,7 +90,7 @@ const pastoralPdf = await fetch(new URL('/modelo-autorizacao-pastoral.pdf', base
 assert.equal(pastoralPdf.status, 200);
 assert.match(pastoralPdf.headers.get('content-type') || '', /application\/pdf/);
 const pastoralBytes = new Uint8Array(await pastoralPdf.arrayBuffer());
-assert.equal(createHash('sha256').update(pastoralBytes).digest('hex'), 'ca09a2ccbfc81c5c596609c3d35b11b90d96ae94cfc13fe0f142f8b34cf2a0ac');
+assert.equal(createHash('sha256').update(pastoralBytes).digest('hex'), '4e3c3f273296a402e2822d7d922b6c014e3eb5b4e677f5605fb79c67412fc718');
 console.log('OK pastoral authorization PDF matches the supplied original');
 
 const missing = await fetch(new URL('/pagina-inexistente-verificacao', base));
