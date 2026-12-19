@@ -51,3 +51,4 @@ O alerta de senhas vazadas é uma configuração do Auth hospedado, não uma pol
 https://supabase.com/docs/guides/auth/password-security#password-strength-and-leaked-password-protection
 
 A organização DeMacedo-Projects está no plano Free. Portanto, a proteção nativa contra senhas vazadas depende de uma mudança para um plano pago. Não foi contratado plano pago nem alterada a configuração de autenticação.
+A partir da versão 0.3.18, o fluxo oficial de redefinição de senha oferece uma checagem complementar gratuita de senhas vazadas por intervalo HIBP (somente prefixo do hash) e aumenta o mínimo na interface para 14 caracteres. Não equivale à proteção nativa e não bloqueia atualizações diretas pelo Auth. Consulte docs/SEGURANCA.md.
