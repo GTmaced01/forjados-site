@@ -52,10 +52,21 @@ function RegistrationCTA({label="QUERO SERVIR NA EQUIPE",className=""}:{label?:s
 }
 export default function TeamExperience(){
   const root=useRef<HTMLElement>(null);
+  const footerRef = useRef<HTMLDivElement>(null);
+  const [footerVisible, setFooterVisible] = useState(false);
   const [menuOpen,setMenuOpen]=useState(false);
   const [faqGroup,setFaqGroup]=useState<FaqFilter>("todas");
   const [query,setQuery]=useState("");
   const visibleFaq=filterFaq(query,faqGroup);
+  useEffect(() => {
+    const footer = footerRef.current;
+    if (!footer || !window.IntersectionObserver) return;
+    const observer = new window.IntersectionObserver(entries => {
+      setFooterVisible(entries[entries.length - 1].isIntersecting);
+    });
+    observer.observe(footer);
+    return () => observer.disconnect();
+  }, []);
   useEffect(()=>{
     const onEscape=(e:KeyboardEvent)=>{if(e.key==="Escape")setMenuOpen(false)};
     window.addEventListener("keydown",onEscape);
@@ -191,7 +202,9 @@ export default function TeamExperience(){
         </div>
       </section>
     </div>
-    <div className={styles.mobileBottom}><RegistrationCTA label="INSCRIÇÃO DA EQUIPE"/></div>
+    <div className={styles.mobileBottom} inert={footerVisible}>
+      <RegistrationCTA label="INSCRIÇÃO DA EQUIPE"/>
+    </div>
   </main>
-  <div className={styles.footerWrap}><TeamFooter /></div></>;
+  <div ref={footerRef}><TeamFooter /></div></>;
 }

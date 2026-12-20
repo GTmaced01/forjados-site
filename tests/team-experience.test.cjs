@@ -91,6 +91,28 @@ test('mobile menu opens, closes with Escape and links to the team registration',
   fireEvent.keyDown(window,{key:'Escape'});assert.equal(view.getByRole('button',{name:'Abrir menu'}).getAttribute('aria-expanded'),'false');
 });
 
+test('team registration bar is inert only while the footer is on screen', t => {
+  let notify, observed, disconnected = false;
+  const previous = window.IntersectionObserver;
+  t.after(() => { window.IntersectionObserver = previous; });
+  window.IntersectionObserver = class {
+    constructor(callback) { notify = callback; }
+    observe(element) { observed = element; }
+    disconnect() { disconnected = true; }
+  };
+  const view = render(React.createElement(Experience));
+  const bar = view.getByRole('link', { name: 'INSCRIÇÃO DA EQUIPE' }).parentElement;
+  assert.ok(observed.contains(view.getByRole('contentinfo')));
+  assert.equal(bar.hasAttribute('inert'), false);
+  act(() => notify([{ isIntersecting: true }]));
+  assert.equal(bar.hasAttribute('inert'), true);
+  assert.ok(!observed.closest('[inert]'));
+  act(() => notify([{ isIntersecting: true }, { isIntersecting: false }]));
+  assert.equal(bar.hasAttribute('inert'), false);
+  view.unmount();
+  assert.ok(disconnected);
+});
+
 test('authenticated admin footer links to both forms and confirmation without replacing the dashboard', () => {
   const Footer = load('app/_components/TeamFooter.tsx').default;
   const view = render(React.createElement(Footer, { page: 'admin' }));
