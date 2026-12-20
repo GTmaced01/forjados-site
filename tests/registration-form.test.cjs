@@ -357,3 +357,74 @@ for(const answer of [null,'indefinido'])test('confirmation allows previously und
  const view=render(React.createElement(Confirmation,{deadline:'2027-03-05'}));change(view,'cpf','52998224725');
  await act(async()=>fireEvent.click(view.getByRole('button',{name:'LOCALIZAR INSCRIÇÃO'})));assert.ok(view.getByRole('radio',{name:/Não vou participar/}));assert.ok(view.getByRole('button',{name:'SALVAR MINHA RESPOSTA'}).disabled);
 });
+
+test('convite e QR aparecem só após sucesso de participante e um toque abre o grupo',async()=>{
+ const ticket=crypto.randomUUID();
+ const view=render(React.createElement(RegistrationForm));
+ const group=()=>view.queryByRole("button",{name:"Entrar no grupo do WhatsApp"});
+ assert.equal(group(),null);
+ fillValid(view);
+ globalThis.fetch=async url=>({ok:true,json:async()=>url==='/api/registration-challenge'?{proof:'ok'}:{ok:true,whatsapp_ticket:ticket}});
+ await act(async()=>{fireEvent.submit(view.container.querySelector('form'))});
+ assert.ok(group());
+ assert.ok(view.container.querySelector('details svg'));
+ const original=window.open;
+ let redirect,target;
+ window.open=()=>({location:{replace:link=>{redirect=link}},close(){}});
+ try{
+  globalThis.fetch=async (url,init)=>{target=init.body;return {ok:true,json:async()=>({link:'https://chat.whatsapp.com/AAAAAAAAAAAAAAAAAAAAAA'})}};
+  await act(async()=>{fireEvent.click(group())});
+  assert.equal(target,ticket);
+  assert.equal(redirect,'https://chat.whatsapp.com/AAAAAAAAAAAAAAAAAAAAAA');
+ }finally{window.open=original}
+});
+test('link pessoal no QR ou lembrete funciona na ficha de participante e é ignorado pela equipe',()=>{
+ const ticket=crypto.randomUUID();
+ window.history.replaceState(null,"","/inscricao#convite="+ticket);
+ try{
+  const view=render(React.createElement(RegistrationForm,{categoria:'equipe'}));
+  assert.equal(view.queryByText('Entrar no grupo do WhatsApp'),null);
+  view.rerender(React.createElement(RegistrationForm,{categoria:'participante'}));
+  assert.ok(view.getByText('Entrar no grupo do WhatsApp'));
+ }finally{window.history.replaceState(null,"","/")}
+});
+test('WhatsApp: link de lembrete individual, DDD 55 e estados sem misturar a equipe',()=>{
+ const {inviteMessage,groupStatus}=load('app/lib/whatsapp-group.ts');
+ const person={nome:'Ana Teste',telefone:'(55) 99999-0000',categoria:'participante'};
+ const ticket=crypto.randomUUID();
+ const url=new URL(inviteMessage(person,ticket));
+ assert.equal(url.pathname,'/5555999990000');
+ assert.ok(url.searchParams.get("text").includes('/inscricao#convite='+ticket));
+ assert.equal(groupStatus(person),'pendente');
+ assert.equal(groupStatus({...person,whatsapp_aberto_em:'2026'}),'aberto');
+ assert.equal(groupStatus({...person,whatsapp_confirmado_em:'2026'}),'confirmado');
+ assert.equal(groupStatus({...person,categoria:'equipe'}),null);
+ assert.throws(()=>inviteMessage({...person,categoria:'equipe'},ticket));
+});
+
+test('painel configura o link, conta somente participantes e separa quem aguarda confirmação',async()=>{
+ const { GroupSettings, GroupActions }=load('app/admin/_components/WhatsAppGroup.tsx');
+ const rows=[{id:'1',categoria:'participante'},{id:'2',categoria:'participante',whatsapp_aberto_em:'2026-12-20'},{id:'3',categoria:'participante',whatsapp_confirmado_em:'2026-12-20'},{id:'4',categoria:'equipe'}];
+ let payload,enabled,selected;
+ const link='https://chat.whatsapp.com/AAAAAAAAAAAAAAAAAAAAAA';
+ const request=async(query,init)=>{
+  if(!init)return {json:async()=>({enabled:false,invite_url:null,revision:'old'})};
+  payload=JSON.parse(init.body);
+  return {json:async()=>({enabled:true,invite_url:payload.link,revision:'new'})};
+ };
+ const props={request,rows,onEnabled:value=>{enabled=value},filter:'todos',onFilter:value=>{selected=value}};
+ const view=render(React.createElement(GroupSettings,props));
+ await act(async()=>{});
+ assert.equal(enabled,false);
+ fireEvent.click(view.getByText('Configurar link do grupo'));
+ fireEvent.change(view.getByLabelText('Link de convite do WhatsApp'),{target:{value:link}});
+ fireEvent.click(view.getByRole('checkbox'));
+ await act(async()=>{fireEvent.click(view.getByText('Salvar configuração'))});
+ assert.deepEqual(payload,{action:'whatsapp-settings',enabled:true,link,revision:'old'});
+ assert.equal(enabled,true);
+ assert.ok(view.getByText('Exportar todos sem confirmação (2)'));
+ fireEvent.click(view.getByText('Convite acessado'));
+ assert.equal(selected,'aberto');
+ view.rerender(React.createElement(GroupActions,{item:rows[3],enabled,request}));
+ assert.equal(view.container.innerHTML,'');
+});
