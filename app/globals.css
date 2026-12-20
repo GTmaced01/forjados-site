@@ -975,8 +975,7 @@ a:focus-visible {
 }
 
 .logo-frame,
-.header-logo,
-.footer-logo {
+.header-logo {
   position: absolute;
   inset: 0;
   display: block;
@@ -1188,103 +1187,6 @@ a:focus-visible {
   background: #ffc17f;
 }
 
-.official-footer {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 1.3rem;
-  padding: 3.5rem 1.5rem;
-  border-top: 1px solid #2a2a2a;
-  background: #030303;
-  text-align: center;
-}
-
-.footer-brand {
-  display: flex;
-  align-items: center;
-  gap: 0.8rem;
-}
-
-.footer-logo {
-  position: relative;
-  width: 3.4rem;
-  height: 3.4rem;
-}
-
-.footer-brand h2 {
-  margin: 0;
-  color: #c79a4a;
-  font-size: 1.9rem;
-  font-weight: 900;
-  letter-spacing: 0.04em;
-}
-
-.official-footer > p {
-  margin: 0;
-  color: #6b7280;
-}
-
-.social-links {
-  display: flex;
-  gap: 0.75rem;
-}
-
-.social-links a {
-  display: grid;
-  width: 2.75rem;
-  height: 2.75rem;
-  place-items: center;
-  border: 1px solid #2a2a2a;
-  border-radius: 50%;
-  color: #c79a4a;
-  transition: border-color 180ms ease, color 180ms ease, transform 180ms ease;
-}
-
-.social-links a:hover {
-  border-color: #c79a4a;
-  color: #f39a4b;
-  transform: translateY(-2px);
-}
-
-.social-links svg {
-  width: 1.25rem;
-  height: 1.25rem;
-}
-
-.footer-contact,
-.legal-links {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 0.6rem 1.25rem;
-}
-
-.footer-contact {
-  flex-direction: column;
-  color: #6b7280;
-  font-size: 0.88rem;
-}
-
-.footer-contact a,
-.legal-links a {
-  transition: color 180ms ease;
-}
-
-.footer-contact a:hover {
-  color: #d1d5db;
-}
-
-.legal-links {
-  flex-wrap: wrap;
-  color: #c79a4a;
-  font-size: 0.85rem;
-  font-weight: 800;
-}
-
-.legal-links a:hover {
-  color: #f39a4b;
-}
-
 /* Animações já utilizadas nas rotas de inscrição e administração */
 @keyframes fadeUp {
   from {
@@ -1432,10 +1334,6 @@ a:focus-visible {
     height: 2.1rem;
   }
 
-  .footer-contact,
-  .legal-links {
-    flex-direction: column;
-  }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -1444,8 +1342,7 @@ a:focus-visible {
     transform: none !important;
   }
 
-  .cinematic-card,
-  .social-links a {
+  .cinematic-card {
     transform: none !important;
   }
 }

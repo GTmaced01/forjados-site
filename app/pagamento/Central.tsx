@@ -320,7 +320,7 @@ export default function Central() {
           </Link>
         </div>
       </main>
-      <SiteFooter />
+      <SiteFooter preservePage />
     </>
   );
 }

@@ -2,7 +2,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import {useState,type FormEvent} from "react";
-import SiteFooter from "../_components/SiteFooter";
+import TeamFooter from "../_components/TeamFooter";
 import { EDITION_DATE_LABEL } from "../lib/edition";
 import { formatParticipationDeadline, participationText,type ParticipationStatus } from "../lib/participation";
 import {normalizeParticipationCpf} from "../../supabase/functions/_shared/participation-security";
@@ -65,7 +65,7 @@ export default function ParticipationConfirmation({deadline}:{deadline:string|nu
         <h1 className="text-3xl font-black leading-tight sm:text-4xl">Confirmação de participação</h1>
         <p className="mt-3 text-sm text-gray-300">Equipe · {EDITION_DATE_LABEL}</p>
       </div>
-      <section className="overflow-hidden rounded-3xl border border-[#C79A4A]/30 bg-[#181717] shadow-2xl" aria-label="Confirmação de participação">
+      <section id="confirmar-presenca" className="scroll-mt-6 overflow-hidden rounded-3xl border border-[#C79A4A]/30 bg-[#181717] shadow-2xl" aria-label="Confirmação de participação">
         <div className="border-b border-[#C79A4A]/20 bg-[#221c13] px-5 py-4 sm:px-8">
           <p className="text-xs font-medium text-[#E8C993]">PRAZO PARA RESPONDER</p>
           <p className="mt-1 text-xl font-black text-[#F1D39E]">{deadlineLabel||"Consulte a organização"}</p>
@@ -102,5 +102,5 @@ export default function ParticipationConfirmation({deadline}:{deadline:string|nu
       </section>
       <p className="mt-6 text-center text-xs leading-relaxed text-gray-400">Precisa corrigir seu CPF ou tem dúvidas? <a href="mailto:forjados.ofc@gmail.com" className="font-semibold text-[#E4BF79] underline">Fale com a organização.</a></p>
     </div>
-  </main><SiteFooter/></>;
+  </main><TeamFooter page="confirmation" /></>;
 }

@@ -90,3 +90,15 @@ test('mobile menu opens, closes with Escape and links to the team registration',
   const nav=view.getByRole('navigation',{name:'Navegação móvel'});assert.ok(nav.querySelector('a[href="/inscricaoequipe"]'));
   fireEvent.keyDown(window,{key:'Escape'});assert.equal(view.getByRole('button',{name:'Abrir menu'}).getAttribute('aria-expanded'),'false');
 });
+
+test('authenticated admin footer links to both forms and confirmation without replacing the dashboard', () => {
+  const Footer = load('app/_components/TeamFooter.tsx').default;
+  const view = render(React.createElement(Footer, { page: 'admin' }));
+  const footer = view.getByRole('contentinfo');
+  for (const href of ['/inscricao', '/inscricaoequipe', '/confirmacao', '/equipe#duvidas', '/termo-de-ciencia', '/politica-de-privacidade']) {
+    const link = footer.querySelector('a[href="' + href + '"]');
+    assert.equal(link.target, '_blank');
+    assert.equal(link.rel, 'noopener noreferrer');
+  }
+  assert.equal(footer.querySelector('a[href="#topo"]').target, '');
+});

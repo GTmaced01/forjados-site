@@ -6,6 +6,8 @@ import { loadAllAdminRows, paginateAdminRows, ADMIN_PAGE_SIZES } from "../lib/ad
 import { selectExport, shirtCounts, exportFilename, type ExportScope, type ExportKind } from "../lib/admin-export";
 import { clearTrustedDevice, clearAdminSession, persistTrustedDevice, adminTrustExpiry } from "../lib/admin-auth-storage";
 import { PaymentSettings, PaymentHistory } from "./_components/ManualPayments";
+import SiteFooter from "../_components/SiteFooter";
+import TeamFooter from "../_components/TeamFooter";
 import AdminMfa from "./_components/AdminMfa";
 import DeleteRegistrationDialog from "./_components/DeleteRegistrationDialog";
 import { PrivateAttachment, PrivatePhoto } from "./_components/PrivateAttachment";
@@ -826,10 +828,11 @@ export default function AdminPage() {
     setMenuExportarAberto(false);
   }
 
-  if (mfaRequired) return <AdminMfa onVerified={confirmarMfa} onExit={sair} />;
+  if (mfaRequired) return <><AdminMfa onVerified={confirmarMfa} onExit={sair} /><SiteFooter preservePage /></>;
 
   if (!logado) {
     return (
+      <>
       <main className="min-h-screen bg-[#070707] text-white flex items-center justify-center px-6 relative overflow-hidden">
         <div className="absolute inset-0 bg-[radial-gradient(circle_at_top,rgba(199,154,74,0.14),transparent_35%)]" />
         <div className="absolute inset-0 bg-[radial-gradient(circle_at_bottom_right,rgba(183,28,28,0.18),transparent_40%)]" />
@@ -898,10 +901,13 @@ export default function AdminPage() {
           </div>
         </form>
       </main>
+      <SiteFooter preservePage />
+      </>
     );
   }
 
   return (
+    <>
     <main className="min-h-screen bg-[#070707] text-white px-4 sm:px-6 py-8 overflow-x-hidden">
       <section className="max-w-7xl mx-auto">
         <div className="relative overflow-visible rounded-[36px] border border-[#2A2A2A] bg-[#121212] p-6 sm:p-8 mb-8 shadow-2xl z-40">
@@ -1456,6 +1462,8 @@ export default function AdminPage() {
         </div>
       )}
     </main>
+    <TeamFooter page="admin" />
+    </>
   );
 }
 

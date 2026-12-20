@@ -6,7 +6,7 @@ import { useEffect, useRef, useState } from "react";
 import type { CSSProperties } from "react";
 import gsap from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
-import SiteFooter from "../../_components/SiteFooter";
+import TeamFooter from "../../_components/TeamFooter";
 import EditionCountdown from "../../_components/EditionCountdown";
 import { PARTICIPATION_PATH } from "../../lib/participation";
 import { EDITION_DATE_LABEL } from "../../lib/edition";
@@ -80,7 +80,7 @@ export default function TeamExperience(){
     });
     return()=>mm.revert();
   },[]);
-  return <main ref={root} className={styles.shell} id="inicio">
+  return <><main ref={root} className={styles.shell} id="inicio">
     <a href="#conteudo" className="skip-link">Ir para o conteúdo</a>
     <div data-team-progress className={styles.progress} aria-hidden="true"/>
     <header className={styles.header}>
@@ -190,8 +190,8 @@ export default function TeamExperience(){
           <RegistrationCTA label="FAZER MINHA INSCRIÇÃO NA EQUIPE"/><small>O envio da ficha não confirma a participação ou a função.</small><Link href="/" className={styles.backHome}>Voltar ao site principal</Link>
         </div>
       </section>
-      <SiteFooter/>
     </div>
     <div className={styles.mobileBottom}><RegistrationCTA label="INSCRIÇÃO DA EQUIPE"/></div>
-  </main>;
+  </main>
+  <div className={styles.footerWrap}><TeamFooter /></div></>;
 }
