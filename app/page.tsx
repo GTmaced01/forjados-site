@@ -287,6 +287,7 @@ export default function Home() {
   const closeMenu = () => setMenuOpen(false);
 
   return (
+    <>
     <main ref={root} className="site-shell" id="inicio">
       <a className="skip-link" href="#conteudo">
         Ir para o conteúdo
@@ -570,7 +571,7 @@ export default function Home() {
           </div>
         </section>
 
-        <section className="scroll-section bg-[#0B0B0B] px-4 py-24 sm:px-6 sm:py-28" aria-labelledby="faq-title">
+        <section id="duvidas" className="scroll-section bg-[#0B0B0B] px-4 py-24 sm:px-6 sm:py-28" aria-labelledby="faq-title">
           <div className="reveal-section mx-auto max-w-4xl">
             <div className="mb-12 text-center">
               <span className="text-sm uppercase tracking-[0.24em] text-[#C79A4A]">Dúvidas frequentes</span>
@@ -595,8 +596,9 @@ export default function Home() {
           </div>
         </section>
 
-        <SiteFooter />
       </div>
     </main>
+    <SiteFooter />
+    </>
   );
 }

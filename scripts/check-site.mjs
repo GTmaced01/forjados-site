@@ -35,6 +35,32 @@ for (const path of pages) {
   assert.ok(scripts.length && scripts.every(match => match[0].includes('nonce="' + nonce + '"') || /type="application\/ld\+json"/.test(match[0])), path + ': script nonces');
   assert.match(response.headers.get('cache-control') || '', /no-store/, path + ': nonce responses must not be cached');
   if (path.startsWith('/admin') || path === '/inscricaoequipe' || path === '/equipe' || path === '/confirmacao') assert.match(response.headers.get('x-robots-tag') || '', /noindex/, path);
+  if (!['/termo-de-ciencia', '/politica-de-privacidade'].includes(path)) {
+    const footers = html.match(/<footer\b[^>]*>[\s\S]*?<\/footer>/g) || [];
+    assert.equal(footers.length, 1, path + ': one shared footer');
+    const footer = footers[0];
+    assert.ok(html.indexOf(footer) > html.indexOf('</main>'), path + ': footer outside main');
+    for (const href of ['#topo', '/politica-de-privacidade', '/termo-de-ciencia', '/modelo-autorizacao-menor.pdf', '/modelo-autorizacao-pastoral.pdf', 'mailto:forjados.ofc@gmail.com', 'https://www.instagram.com/forjadosoficial_/', 'https://www.tiktok.com/@forjados.oficiall']) {
+      assert.ok(footer.includes('href="' + href + '"'), path + ': ' + href);
+    }
+    for (const [, id] of footer.matchAll(/href="#([^"]+)"/g)) assert.ok(html.includes('id="' + id + '"'), path + ': anchor ' + id);
+    if (['/equipe', '/inscricaoequipe', '/confirmacao'].includes(path)) {
+      assert.ok(footer.includes('href="/equipe#duvidas"'));
+      assert.ok(footer.includes('href="' + (path === '/confirmacao' ? '#confirmar-presenca' : '/confirmacao') + '"'));
+      assert.ok(footer.includes('href="' + (path === '/inscricaoequipe' ? '#ficha-inscricao' : '/inscricaoequipe') + '"'));
+    } else {
+      assert.doesNotMatch(footer, /href="\/(equipe|confirmacao|inscricaoequipe|admin)/, path + ': no private navigation');
+    }
+    if (path !== '/' && path !== '/equipe') {
+      for (const [tag] of footer.matchAll(/<a\b[^>]*href="\/[^"]*"[^>]*>/g)) {
+        assert.match(tag, /target="_blank"/, path + ': keep form and session open');
+        assert.match(tag, /rel="noopener noreferrer"/);
+      }
+    }
+  }
+  if (path === '/') {
+    for (const id of ['sobre', 'informacoes', 'duvidas']) assert.ok(html.includes('id="' + id + '"'));
+  }
   if (path === '/' || path === '/equipe') {
     assert.ok(html.includes('data-edition-countdown') && html.includes('2027-03-12') && html.includes('2027-03-13') && html.includes('2027-03-14'),path+': edition countdown and dates');
   }

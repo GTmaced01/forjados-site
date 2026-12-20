@@ -1,4 +1,5 @@
 import './globals.css';
+import './_components/site-footer.css';
 import type { Metadata } from 'next';
 import { Inter } from 'next/font/google';
 import { connection } from 'next/server';
@@ -55,7 +56,7 @@ export default async function RootLayout({
   await connection();
   return (
     <html lang="pt-BR">
-      <body className={inter.className}>{children}</body>
+      <body id="topo" className={inter.className}>{children}</body>
     </html>
   );
 }

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import SiteFooter from "../../_components/SiteFooter";
 import { supabase } from "../../lib/supabase";
 import { adminPasswordPolicyError, checkAdminPasswordBreach } from "../../lib/admin-password";
 import { clearAdminSession } from "../../lib/admin-auth-storage";
@@ -101,6 +102,7 @@ export default function RedefinirSenhaPage() {
   }
 
   return (
+    <>
     <main className="min-h-screen bg-[#070707] text-white flex items-center justify-center px-6 relative overflow-hidden">
       <div className="absolute inset-0 bg-[radial-gradient(circle_at_top,rgba(199,154,74,0.14),transparent_35%)]" />
       <div className="absolute inset-0 bg-[radial-gradient(circle_at_bottom_right,rgba(183,28,28,0.18),transparent_40%)]" />
@@ -176,5 +178,7 @@ export default function RedefinirSenhaPage() {
         </div>
       </form>
     </main>
+    <SiteFooter preservePage />
+    </>
   );
 }

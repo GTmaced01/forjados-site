@@ -5,6 +5,7 @@ import Link from "next/link";
 import type { InputHTMLAttributes, ReactNode } from "react";
 import AddressFields from "./AddressFields";
 import SiteFooter from "../../_components/SiteFooter";
+import TeamFooter from "../../_components/TeamFooter";
 import {PARTICIPATION_OPTIONS, PARTICIPATION_PATH, formatParticipationDeadline} from "../../lib/participation";
 import {EDITION_DATE_LABEL} from "../../lib/edition";
 import { isHostChurch } from "../../../supabase/functions/_shared/church";
@@ -199,7 +200,7 @@ export function RegistrationForm({ categoria = "participante", deadline = null, 
               <Link href="/" className="text-white underline">Voltar ao site</Link>
             </div>}
             {sucesso&&categoria==="equipe"&&<p className="mt-3 text-sm text-gray-200">Se precisar alterar sua resposta de participação, acesse <Link href={PARTICIPATION_PATH} className="font-bold text-[#E0B561] underline">Confirmar participação</Link>.</p>}</div>}
-          <form noValidate onSubmit={enviarFormulario} onChange={handleChange} className="rounded-[32px] border border-[#2A2A2A] bg-[#181818] p-5 sm:p-8">
+          <form id="ficha-inscricao" noValidate onSubmit={enviarFormulario} onChange={handleChange} className="rounded-[32px] border border-[#2A2A2A] bg-[#181818] p-5 sm:p-8">
             <input type="hidden" name="categoria" value={categoria} />
             <input type="hidden" name="form_version" value={categoria === "equipe" ? "6" : "5"} />
             <div className="absolute -left-[10000px]" aria-hidden="true"><label>Website<input name="website" type="text" tabIndex={-1} autoComplete="off" /></label></div>
@@ -291,7 +292,7 @@ export function RegistrationForm({ categoria = "participante", deadline = null, 
           </form>
         </section>
       </main>
-      <SiteFooter />
+      {categoria === "equipe" ? <TeamFooter page="registration" /> : <SiteFooter actions={[["Ficha de participante", "#ficha-inscricao"]]} preservePage />}
     </>
   );
 }
