@@ -252,9 +252,19 @@
   .faqCount {padding-bottom:8px}
   .final {padding:80px 20px}
   .final .cta {width:100%;max-width:420px}
-  .mobileBottom {display:block;position:fixed;z-index:90;left:0;right:0;bottom:0;padding:9px 14px calc(9px + env(safe-area-inset-bottom,0px));background:#0a0908e8;backdrop-filter:blur(16px);border-top:1px solid var(--team-line)}
+  /* Keep the footer from clipping the fixed bar mid-transition. */
+  .shell {z-index:1}
+  .mobileBottom {
+    display:block;position:fixed;z-index:90;left:0;right:0;bottom:0;
+    padding:9px 14px calc(9px + env(safe-area-inset-bottom,0px));
+    background:#0a0908e8;backdrop-filter:blur(16px);border-top:1px solid var(--team-line);
+    transition:opacity 220ms ease,transform 220ms ease,visibility 0s;
+  }
+  .mobileBottom[inert] {
+    opacity:0;transform:translateY(10px);visibility:hidden;pointer-events:none;
+    transition-delay:0s,0s,220ms;
+  }
   .mobileBottom .cta {display:flex;min-height:48px;width:100%;font-size:12px;padding:12px}
-  .footerWrap {padding-bottom:calc(68px + env(safe-area-inset-bottom,0px)); background:#090909}
 }
 @media(max-width:360px){
   .heroCopy h1 {font-size:37px}
