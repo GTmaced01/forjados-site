@@ -54,9 +54,10 @@ function CheckboxTermo({ id, name, checked, onChange, children, required = false
     </div>
   );
 }
-export function RegistrationForm({ categoria = "participante", deadline = null }: { categoria?: "participante" | "equipe"; deadline?: string|null }) {
+export function RegistrationForm({ categoria = "participante", deadline = null, payments = false }: { payments?: boolean; categoria?: "participante" | "equipe"; deadline?: string|null }) {
   const [carregando, setCarregando] = useState(false);
   const [mensagem, setMensagem] = useState("");
+  const [recent,setRecent] = useState("");
   const [sucesso, setSucesso] = useState(false);
   const [errors, setErrors] = useState<FieldErrors>({});
   const [tentouEnviar, setTentouEnviar] = useState(false);
@@ -131,7 +132,7 @@ export function RegistrationForm({ categoria = "participante", deadline = null }
         return;
       }
       const response = await fetch(SUBMIT_URL, { method: "POST", body: dados, headers: { Accept: "application/json", "X-Registration-Proof": security.proof } });
-      const payload = await response.json().catch(() => null) as { ok?: boolean; error?: string; field_errors?: FieldErrors } | null;
+      const payload = await response.json().catch(() => null) as { registration_id?: string; ok?: boolean; error?: string; field_errors?: FieldErrors } | null;
       if (!response.ok || !payload?.ok) {
         if (payload?.field_errors) {
           setErrors(payload.field_errors);
@@ -140,6 +141,7 @@ export function RegistrationForm({ categoria = "participante", deadline = null }
         setMensagem(payload?.error || "Não foi possível concluir a inscrição. Tente novamente.");
         return;
       }
+      setRecent(payload.registration_id || "");
       form.reset();
       setAddressReset(v=>v+1);
       setCpf(""); setDataNascimento(""); setCongrega(""); setIgreja(""); setSexo(""); setGestante("");
@@ -191,7 +193,12 @@ export function RegistrationForm({ categoria = "participante", deadline = null }
               <p className="mt-2 text-sm text-gray-400">Os documentos enviados são protegidos e não ficam disponíveis publicamente.</p>
             </div>
           </div>
-          {mensagem && <div role={sucesso ? "status" : "alert"} className={"mb-6 rounded-2xl border bg-[#181818] p-4 font-medium " + (sucesso ? "border-[#C79A4A] text-[#C79A4A]" : "border-red-400 text-red-300")}>{mensagem}{sucesso&&categoria==="equipe"&&<p className="mt-3 text-sm text-gray-200">Se precisar alterar sua resposta de participação, acesse <Link href={PARTICIPATION_PATH} className="font-bold text-[#E0B561] underline">Confirmar participação</Link>.</p>}</div>}
+          {mensagem && <div role={sucesso ? "status" : "alert"} className={"mb-6 rounded-2xl border bg-[#181818] p-4 font-medium " + (sucesso ? "border-[#C79A4A] text-[#C79A4A]" : "border-red-400 text-red-300")}>{mensagem}
+            {sucesso && <div className="mt-5 flex flex-wrap items-center gap-5">
+              {payments && <Link href="/pagamento" className="rounded-xl bg-[#E4BF79] px-6 py-3 font-black text-black" onClick={()=>{try{sessionStorage.setItem("forjados.payment",recent)}catch{/* CPF fallback */}}}>Pagar agora</Link>}
+              <Link href="/" className="text-white underline">Voltar ao site</Link>
+            </div>}
+            {sucesso&&categoria==="equipe"&&<p className="mt-3 text-sm text-gray-200">Se precisar alterar sua resposta de participação, acesse <Link href={PARTICIPATION_PATH} className="font-bold text-[#E0B561] underline">Confirmar participação</Link>.</p>}</div>}
           <form noValidate onSubmit={enviarFormulario} onChange={handleChange} className="rounded-[32px] border border-[#2A2A2A] bg-[#181818] p-5 sm:p-8">
             <input type="hidden" name="categoria" value={categoria} />
             <input type="hidden" name="form_version" value={categoria === "equipe" ? "6" : "5"} />

@@ -21,3 +21,7 @@ verify_jwt = false
 # Signed server-to-server calls, no public access without proof.
 [functions.participation-confirmation]
 verify_jwt = false
+
+# Requires a signed single-use request from the payment route.
+[functions.manual-payment]
+verify_jwt = false
