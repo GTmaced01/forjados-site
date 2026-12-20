@@ -22,7 +22,7 @@ insert into public.inscritos(categoria,cpf) values('equipe','000.000.000-01'),('
 `);
 await db.exec(
   readFileSync(
-    "supabase/migrations/20261220020000_manual_payments.sql",
+    "supabase/migrations/20261220022510_manual_payments.sql",
     "utf8",
   ),
 );
