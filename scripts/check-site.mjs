@@ -4,7 +4,7 @@ import { createHash } from 'node:crypto';
 
 const base = new URL(process.env.SITE_URL || 'http://localhost:3100');
 const api = new URL('https://oxdskhrbfslrjakutoye.supabase.co/functions/v1/');
-const pages = ['/', '/equipe', '/inscricao', '/inscricao-segura', '/inscricaoequipe', '/confirmacao', '/admin', '/admin/redefinir-senha', '/termo-de-ciencia', '/politica-de-privacidade'];
+const pages = ['/', '/equipe', '/inscricao', '/inscricao-segura', '/inscricaoequipe', '/confirmacao', '/pagamento', '/admin', '/admin/redefinir-senha', '/termo-de-ciencia', '/politica-de-privacidade'];
 
 // Allow a freshly started local server to become ready before checking pages.
 if (['localhost', '127.0.0.1'].includes(base.hostname)) {
@@ -47,6 +47,7 @@ for (const path of pages) {
     assert.ok(html.includes('Pesquisar dúvidas frequentes')&&html.includes('Interesse não é escala confirmada.'));
     assert.ok(html.includes('official-footer'));
   }
+  if(path === '/pagamento') { assert.match(response.headers.get('x-robots-tag') || '', /noindex/); assert.ok(html.includes('name="cpf"') && html.includes('Central de pagamentos')); }
   if(path === '/confirmacao') { assert.ok(html.includes('name="cpf"') && html.includes('href="/inscricaoequipe"')); }
   if (path === '/inscricao' || path === '/inscricao-segura' || path === '/inscricaoequipe') {
     for (const field of ['nome', 'cpf', 'foto', 'sexo', 'aceitou_termo', 'aceitou_politica']) {

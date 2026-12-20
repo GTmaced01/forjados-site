@@ -5,6 +5,7 @@ import { supabase } from "../lib/supabase";
 import { loadAllAdminRows, paginateAdminRows, ADMIN_PAGE_SIZES } from "../lib/admin-pagination";
 import { selectExport, shirtCounts, exportFilename, type ExportScope, type ExportKind } from "../lib/admin-export";
 import { clearTrustedDevice, clearAdminSession, persistTrustedDevice, adminTrustExpiry } from "../lib/admin-auth-storage";
+import { PaymentSettings, PaymentHistory } from "./_components/ManualPayments";
 import AdminMfa from "./_components/AdminMfa";
 import DeleteRegistrationDialog from "./_components/DeleteRegistrationDialog";
 import { PrivateAttachment, PrivatePhoto } from "./_components/PrivateAttachment";
@@ -83,6 +84,8 @@ type Inscrito = Partial<TeamDetails> & {
 type FiltroStatus =
   | "todos"
   | "pendente"
+  | "em_analise"
+  | "recusado"
   | "pago"
   | "cancelado"
   | "menores"
@@ -479,12 +482,17 @@ export default function AdminPage() {
   }
 
   async function alterarStatus(id: string, novoStatus: string) {
-    if (!dadosCompletos || !["pendente", "pago", "cancelado"].includes(novoStatus)) return;
-    const { data, error } = await supabase
+    if (!dadosCompletos || !["pendente", "pago", "cancelado", "recusado"].includes(novoStatus)) return;
+    const atual = inscritos.find(row=>row.id===id);
+    if (!atual || !confirm(novoStatus==="pago" ? "Conferiu o recebimento no extrato ou no painel do cartão? Confirmar pagamento de "+atual.nome+"?" : "Alterar o pagamento de "+atual.nome+" para "+novoStatus+"?")) return;
+    const update = supabase
       .from("inscritos")
       .update({ pagamento_status: novoStatus })
       .eq("id", id)
-      .select("id").maybeSingle();
+      .eq("pagamento_status", atual.pagamento_status);
+    if (atual.comprovante_url == null) update.is("comprovante_url", null);
+    else update.eq("comprovante_url", atual.comprovante_url);
+    const { data, error } = await update.select("id").maybeSingle();
 
     if (error || !data) {
       alert("Não foi possível alterar o status. Atualize o painel e confira sua sessão.");
@@ -563,7 +571,7 @@ export default function AdminPage() {
       return "bg-green-500/10 text-green-300 border-green-500/30";
     }
 
-    if (status === "cancelado") {
+    if (status === "cancelado" || status === "recusado") {
       return "bg-red-500/10 text-red-300 border-red-500/30";
     }
 
@@ -573,6 +581,8 @@ export default function AdminPage() {
   function textoStatus(status: string) {
     if (status === "pago" || status === "approved") return "Pago";
     if (status === "cancelado") return "Cancelado";
+    if (status === "em_analise") return "Em análise";
+    if (status === "recusado") return "Recusado";
     return "Pendente";
   }
 
@@ -1002,6 +1012,7 @@ export default function AdminPage() {
           </div>
         )}
 
+        <PaymentSettings />
         <div className="grid sm:grid-cols-2 lg:grid-cols-6 gap-4 mb-8">
           <CardResumo
             titulo="Total"
@@ -1109,6 +1120,8 @@ export default function AdminPage() {
                 Pendentes
               </BotaoFiltro>
 
+              <BotaoFiltro ativo={filtro === "em_analise"} onClick={() => setFiltro("em_analise")}>Em análise ({inscritosCategoria.filter(i=>i.pagamento_status==="em_analise").length})</BotaoFiltro>
+              <BotaoFiltro ativo={filtro === "recusado"} onClick={() => setFiltro("recusado")}>Recusados</BotaoFiltro>
               <BotaoFiltro
                 ativo={filtro === "pago"}
                 onClick={() => setFiltro("pago")}
@@ -1338,7 +1351,7 @@ export default function AdminPage() {
 
                       <td className="p-4">
                         <select
-                          value={item.pagamento_status || "pendente"}
+                          value={item.pagamento_status === "approved" ? "pago" : item.pagamento_status || "pendente"}
                           onChange={(e) =>
                             alterarStatus(item.id, e.target.value)
                           }
@@ -1347,7 +1360,7 @@ export default function AdminPage() {
                           )}`}
                         >
                           <option value="pendente">Pendente</option>
-                          <option value="pago">Pago</option>
+                          <option value="em_analise" disabled>Em análise</option><option value="recusado">Recusado</option><option value="pago">Pago</option>
                           <option value="cancelado">Cancelado</option>
                         </select>
                       </td>
@@ -1599,14 +1612,14 @@ function FichaCompleta({
               <p className="text-gray-500 text-sm mb-2">Status do pagamento</p>
 
               <select
-                value={item.pagamento_status || "pendente"}
+                value={item.pagamento_status === "approved" ? "pago" : item.pagamento_status || "pendente"}
                 onChange={(e) => alterarStatus(item.id, e.target.value)}
                 className={`w-full border px-3 py-3 rounded-xl text-xs font-bold uppercase bg-[#090909] ${classeStatus(
                   item.pagamento_status
                 )}`}
               >
                 <option value="pendente">Pendente</option>
-                <option value="pago">Pago</option>
+                <option value="em_analise" disabled>Em análise</option><option value="recusado">Recusado</option><option value="pago">Pago</option>
                 <option value="cancelado">Cancelado</option>
               </select>
             </div>
@@ -1761,6 +1774,7 @@ function FichaCompleta({
               </button>
             </div>
 
+            <PaymentHistory key={item.id+item.pagamento_status} id={item.id} />
             <Secao titulo="Pagamento e anexos" colunas="md:grid-cols-3">
               <Anexo titulo="Foto" url={item.foto_url} textoBotao="Abrir foto" />
 
