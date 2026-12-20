@@ -6,6 +6,8 @@ import { loadAllAdminRows, paginateAdminRows, ADMIN_PAGE_SIZES } from "../lib/ad
 import { selectExport, shirtCounts, exportFilename, type ExportScope, type ExportKind } from "../lib/admin-export";
 import { clearTrustedDevice, clearAdminSession, persistTrustedDevice, adminTrustExpiry } from "../lib/admin-auth-storage";
 import { PaymentSettings, PaymentHistory } from "./_components/ManualPayments";
+import { GroupSettings, GroupActions, type GroupFilter } from "./_components/WhatsAppGroup";
+import { groupStatus, type GroupParticipant } from "../lib/whatsapp-group";
 import SiteFooter from "../_components/SiteFooter";
 import TeamFooter from "../_components/TeamFooter";
 import AdminMfa from "./_components/AdminMfa";
@@ -37,7 +39,7 @@ async function adminRequest(query: string, init: RequestInit = {}) {
   return response;
 }
 
-type Inscrito = Partial<TeamDetails> & {
+type Inscrito = Partial<TeamDetails> & GroupParticipant & {
   id: string;
   nome: string;
   cpf: string;
@@ -214,6 +216,8 @@ export default function AdminPage() {
   const [erroPrazo,setErroPrazo]=useState("");
   const [filtro, setFiltro] = useState<FiltroStatus>("todos");
   const [categoria, setCategoria] = useState<"todos" | "participante" | "equipe">("todos");
+  const [groupEnabled, setGroupEnabled] = useState(false);
+  const [groupFilter, setGroupFilter] = useState<GroupFilter>("todos");
   const [selecionado, setSelecionado] = useState<Inscrito | null>(null);
   const [menuExportarAberto, setMenuExportarAberto] = useState(false);
   const [exportScope,setExportScope]=useState<ExportScope>("participante");
@@ -539,6 +543,15 @@ export default function AdminPage() {
     return new Date(data).toLocaleString("pt-BR");
   }
 
+  function groupActions(item: Inscrito) {
+    if (item.categoria !== "participante") return null;
+    return <GroupActions key={item.id} item={item} enabled={groupEnabled} request={adminRequest}
+      onChange={(id, progress) => {
+        setInscritos(rows => rows.map(row => row.id === id ? { ...row, ...progress } : row));
+        setSelecionado(row => row?.id === id ? { ...row, ...progress } : row);
+      }} />;
+  }
+
   function telefoneParaWhatsApp(telefone: string) {
     const somenteNumeros = String(telefone || "").replace(/\D/g, "");
 
@@ -655,10 +668,10 @@ export default function AdminPage() {
       filtro === statusNormalizado;
 
     const bateParticipacao=filtroParticipacao==="todos"||(item.categoria==="equipe"&&participationMatches(item.participacao_status,filtroParticipacao));
-    return bateBusca && bateFiltro && bateParticipacao && (categoria === "participante" || matchesTeamFilters(item, filtroAreaEquipe, filtroSaudeEquipe));
+    return (groupFilter === "todos" || groupStatus(item) === groupFilter) && bateBusca && bateFiltro && bateParticipacao && (categoria === "participante" || matchesTeamFilters(item, filtroAreaEquipe, filtroSaudeEquipe));
   });
 
-  const paginationKey = JSON.stringify([busca, categoria, filtro, filtroAreaEquipe, filtroSaudeEquipe, filtroParticipacao, porPagina]);
+  const paginationKey = JSON.stringify([busca, categoria, groupFilter, filtro, filtroAreaEquipe, filtroSaudeEquipe, filtroParticipacao, porPagina]);
   const paginaDados = paginateAdminRows(inscritosFiltrados, paginacao.key === paginationKey ? paginacao.page : 1, porPagina);
   const irParaPagina = (page: number) => setPaginacao({ key: paginationKey, page });
 
@@ -1019,6 +1032,15 @@ export default function AdminPage() {
         )}
 
         <PaymentSettings />
+        {dadosCompletos && categoria !== "equipe" && (
+          <GroupSettings rows={inscritos} request={adminRequest} filter={groupFilter} onEnabled={setGroupEnabled}
+            onFilter={value => {
+              setCategoria("participante");
+              setGroupFilter(value);
+              setFiltro("todos"); setBusca(""); setFiltroParticipacao("todos");
+              setFiltroAreaEquipe(""); setFiltroSaudeEquipe("");
+            }} />
+        )}
         <div className="grid sm:grid-cols-2 lg:grid-cols-6 gap-4 mb-8">
           <CardResumo
             titulo="Total"
@@ -1077,6 +1099,7 @@ export default function AdminPage() {
                 value={categoria}
                 onChange={(event) => {
                   setCategoria(event.target.value as "todos" | "participante" | "equipe");
+                  setGroupFilter("todos");
                   setSelecionado(null);
                   setFiltroAreaEquipe(""); setFiltroSaudeEquipe(""); setFiltroParticipacao("todos");
                 }}
@@ -1292,6 +1315,7 @@ export default function AdminPage() {
                         >
                           Abrir conversa
                         </button>
+                        {groupActions(item)}
                       </td>
 
                       <td className="p-4 min-w-[140px]">
@@ -1416,6 +1440,7 @@ export default function AdminPage() {
           alterarStatus={alterarStatus}
           salvarObservacaoAdmin={salvarObservacaoAdmin}
           abrirWhatsApp={abrirWhatsApp}
+          grupo={groupActions(selecionado)}
           excluir={(item) => { setMensagemAdmin(""); setExclusao(item); }}
           exclusaoBloqueada={backupEmAndamento || excluindo}
           classeStatus={classeStatus}
@@ -1484,6 +1509,7 @@ function FichaCompleta({
   alterarStatus,
   salvarObservacaoAdmin,
   abrirWhatsApp,
+  grupo,
   excluir,
   exclusaoBloqueada,
   classeStatus,
@@ -1494,6 +1520,7 @@ function FichaCompleta({
   alterarStatus: (id: string, novoStatus: string) => void;
   salvarObservacaoAdmin: (id: string, observacao: string) => Promise<boolean>;
   abrirWhatsApp: (item: Inscrito) => void;
+  grupo: React.ReactNode;
   excluir: (item: Inscrito) => void;
   exclusaoBloqueada: boolean;
   classeStatus: (status: string) => string;
@@ -1638,6 +1665,7 @@ function FichaCompleta({
             >
               Abrir conversa
             </button>
+            {grupo}
 
             <button onClick={() => excluir(item)} disabled={exclusaoBloqueada}
               className="mt-3 w-full rounded-xl border border-red-800 px-4 py-3 font-black text-red-300 hover:bg-red-950 disabled:opacity-50">

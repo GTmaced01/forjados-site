@@ -17,12 +17,18 @@ vm.runInNewContext(ts.transpileModule(fs.readFileSync(require('node:path').resol
 const proofModule = {};
 vm.runInNewContext(ts.transpileModule(fs.readFileSync(require('node:path').resolve(__dirname, '../supabase/functions/_shared/registration-proof.ts'), 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS } }).outputText, { exports: proofModule, crypto, TextEncoder, Uint8Array });
 const proofSecret = 'a'.repeat(64);
-function harness({ tokenFailure = false, duplicate = '', rateLimit = true, limiterError = false } = {}) {
+function harness({ tokenFailure = false, duplicate = '', rateLimit = true, limiterError = false, invite = null } = {}) {
   const writes = [];
   let handler;
   const consumed = new Set();
   const client = {
-    async rpc(name, args) { writes.push({ operation: 'rpc', name, args }); if(name==='registration_consume_challenge'){ const prior=consumed.has(args.p_nonce); consumed.add(args.p_nonce);return {data:!prior,error:null}; } return {data: rateLimit, error: limiterError ? {message: 'unavailable'} : null}; },
+    rpc(name, args) {
+      writes.push({ operation:'rpc', name, args });
+      if(name==='issue_participant_invite')return {abortSignal:async()=>{if(invite instanceof Error) throw invite;return {data:invite,error:null}}};
+      if(name==='open_participant_invite')return {data:invite,error:null};
+      if(name==='registration_consume_challenge'){ const prior=consumed.has(args.p_nonce); consumed.add(args.p_nonce);return {data:!prior,error:null}; }
+      return {data: rateLimit, error: limiterError ? {message: 'unavailable'} : null};
+    },
     from(table) {
       let matchField = '';
       const q = {
@@ -50,10 +56,10 @@ function harness({ tokenFailure = false, duplicate = '', rateLimit = true, limit
     parseAddress: addressModule.parseAddress,
     verifyRegistrationProof: proofModule.verifyRegistrationProof,
     Deno: { env: { get: (name) => name === 'SUPABASE_URL' ? 'https://example.supabase.co' : 'mock-secret' }, serve: (fn) => { handler = fn; } },
-    crypto: globalThis.crypto, File, Request, Response, FormData, TextEncoder, URL, Uint8Array,
+    crypto: globalThis.crypto, File, Request, Response, FormData, TextEncoder, URL, Uint8Array, AbortSignal,
     console: { error() {} },
   });
-  return { writes, submit: async (body, proof) => {
+  return { writes, handler, submit: async (body, proof) => {
     if (proof === undefined) proof = await proofModule.issueRegistrationProof(proofSecret, body.get('categoria') === 'equipe' ? 'equipe' : 'participante');
     return handler(new Request('https://example.supabase.co/submit-registration', { method: 'POST', body, headers: { Origin: 'https://forjados-site-theta.vercel.app', ...(proof ? {'X-Registration-Proof':proof} : {}) } }));
   } };
@@ -379,4 +385,33 @@ for(const status of [undefined,'invalid'])test('team v6 rejects invalid/missing 
 });
 test('participant cannot set team participation',async()=>{
  const h=harness(),f=teamV6('sim','participante');f.set('form_version','5');const r=await h.submit(f);assert.equal(r.status,201,await r.clone().text());const row=h.writes.find(x=>x.table==='inscritos'&&x.operation==='insert').row;assert.equal(row.participacao_status??null,null);
+});
+
+test('WhatsApp: só participante recebe convite e a indisponibilidade não desfaz a inscrição',async()=>{
+ const invite=crypto.randomUUID();
+ for(const categoria of ['equipe','participante']){
+  const h=harness({invite});
+  const response=await h.submit(form({categoria}));
+  assert.equal(response.status,201);
+  assert.equal((await response.json()).whatsapp_ticket,categoria==='equipe'?undefined:invite);
+  assert.equal(h.writes.some(w=>w.name==='issue_participant_invite'),categoria==='participante');
+ }
+ const broken=harness({invite:new Error('offline')});
+ const response=await broken.submit(form());
+ assert.equal(response.status,201);
+ assert.equal((await response.json()).whatsapp_ticket,undefined);
+});
+test('WhatsApp: link exige código válido, com origem permitida e resposta sem cache',async()=>{
+ const open=(h,ticket,origin='https://forjados-site-theta.vercel.app')=>h.handler(new Request('https://example.test/submit-registration?action=whatsapp',{method:'POST',headers:{origin,'Content-Type':'text/plain'},body:ticket}));
+ const code=crypto.randomUUID();
+ const invite='https://chat.whatsapp.com/AAAAAAAAAAAAAAAAAAAAAA';
+ const h=harness({invite});
+ assert.equal((await open(h,code,'https://example.org')).status,403);
+ assert.equal((await open(h,'telefone')).status,400);
+ assert.equal(h.writes.length,0);
+ assert.equal((await open(harness(),code)).status,410);
+ const response=await open(h,code);
+ assert.equal(response.headers.get('cache-control'),'no-store');
+ assert.equal((await response.json()).link,invite);
+ assert.deepEqual(Object.keys(h.writes[0].args),['p_ticket']);
 });

@@ -275,6 +275,21 @@ Deno.serve(async (request) => {
     return jsonResponse(request, { ok: false, error: 'Serviço indisponível.' }, 500);
   }
 
+  // A ticket is only issued after a successful participant registration or by an MFA admin.
+  if (new URL(request.url).searchParams.get('action') === 'whatsapp') {
+    if (request.headers.get('content-type') !== 'text/plain' || Number(request.headers.get('content-length')) > 36) {
+      return jsonResponse(request, {ok:false},400);
+    }
+    const ticket = await request.text();
+    if (!/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/.test(ticket)) {
+      return jsonResponse(request,{ok:false},400);
+    }
+    const opened = await supabase.rpc('open_participant_invite',{p_ticket:ticket});
+    if (opened.error) return jsonResponse(request,{ok:false},503);
+    if (!opened.data) return jsonResponse(request,{ok:false},410);
+    return jsonResponse(request,{ok:true,link:opened.data});
+  }
+
   if (!(request.headers.get('content-type') || '').toLowerCase().includes('multipart/form-data')) {
     return jsonResponse(request, { ok: false, error: 'Formato de envio inválido.' }, 415);
   }
@@ -527,7 +542,16 @@ Deno.serve(async (request) => {
       throw new Error('Não foi possível concluir a proteção dos arquivos.');
     }
 
-    return jsonResponse(request, { ok: true, registration_id: registrationId }, 201);
+    // An optional invitation outage must never roll back a completed registration.
+    let whatsapp_ticket: string | undefined;
+    if (categoria === 'participante') {
+      try {
+        const issued = await supabase.rpc('issue_participant_invite',{p_id:registrationId}).abortSignal(AbortSignal.timeout(4000));
+        if (!issued.error && typeof issued.data === 'string') whatsapp_ticket = issued.data;
+        if (issued.error) console.error('WhatsApp invite unavailable');
+      } catch { console.error('WhatsApp invite unavailable'); }
+    }
+    return jsonResponse(request, { ok: true, registration_id: registrationId, whatsapp_ticket }, 201);
   } catch (error) {
     if (error instanceof RequestTooLarge) return jsonResponse(request, { ok: false, error: 'Envio muito grande. Confira o tamanho dos anexos.' }, 413);
     const message = error instanceof Error ? error.message : 'Erro inesperado ao enviar inscrição.';

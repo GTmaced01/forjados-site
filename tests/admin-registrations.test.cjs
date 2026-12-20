@@ -24,7 +24,7 @@ function harness(options={}){
       async download(object){calls.push({operation:'download',bucket,object});return{data:new Blob(['original'],{type:'image/jpeg'}),error:null}}
     }}}
   };
-  vm.runInNewContext(js,{createClient:()=>db,Deno:{env:{get:name=>name==='SUPABASE_URL'?'https://example.supabase.co':'mock'},serve:fn=>{handler=fn}},Request,Response,URL,console:{error(){}}});
+  vm.runInNewContext(js,{createClient:()=>db,Deno:{env:{get:name=>name==='SUPABASE_URL'?'https://example.supabase.co':'mock'},serve:fn=>{handler=fn}},Request,Response,URL,crypto,console:{error(){}}});
   return{tables,calls,request:(query='',init={},jwt='valid')=>handler(new Request('https://example.supabase.co/functions/v1/admin-registrations'+query,{...init,headers:{...(jwt?{Authorization:'Bearer '+jwt}:{}),...init.headers}}))};
 }
 function deletion(action='delete',confirmation='EXCLUIR'){return{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action,id,confirmation})}}
@@ -108,4 +108,27 @@ test('participation settings, history and changes require AAL2 admin',async()=>{
  assert.equal((await h.request('',update('2027-02-30'))).status,400);
  assert.equal((await(await h.request('',update('2027-03-06'))).json()).deadline,'2027-03-06');
  assert.equal((await(await h.request('?action=participation-history&id='+id)).json()).history[0].new_status,'sim');
+});
+
+const whatsappPost=payload=>({method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
+test('WhatsApp: configuração exige sessão administrativa ativa e segundo fator',async()=>{
+ for(const config of [{nonAdmin:true},{aal:'aal1'},{expiredSession:true}]){
+  const h=harness(config);
+  assert.equal((await h.request('?action=whatsapp-settings')).status,403);
+  assert.equal((await h.request('',whatsappPost({action:'whatsapp-invite',id}))).status,403);
+  assert.ok(!h.calls.some(c=>c.name==='issue_participant_invite'));
+ }
+});
+test('WhatsApp: valida domínio, remove parâmetros, rejeita alterações concorrentes e confirmação da equipe',async()=>{
+ const h=harness();h.tables.participant_group_settings=[{id:1,enabled:false,revision:id}];
+ const link='https://chat.whatsapp.com/AAAAAAAAAAAAAAAAAAAAAA';
+ const save=link=>h.request('',whatsappPost({action:'whatsapp-settings',link,enabled:true,revision:id}));
+ for(const invalid of ['','http://chat.whatsapp.com/AAAAAAAAAAAAAAAAAAAAAA',link.replace('.com/','.com.example.org/'),link+'/other'])assert.equal((await save(invalid)).status,400);
+ assert.equal((await (await save(link+'?mode=abc')).json()).invite_url,link);
+ assert.equal((await save(link)).status,409);
+ const change=confirmed=>h.request('',whatsappPost({action:'whatsapp-confirm',confirmed,id}));
+ assert.equal((await change(true)).status,404);
+ h.tables.inscritos[0].categoria='participante';
+ assert.ok((await (await change(true)).json()).whatsapp_confirmado_em);
+ assert.equal((await (await change(false)).json()).whatsapp_confirmado_em,null);
 });

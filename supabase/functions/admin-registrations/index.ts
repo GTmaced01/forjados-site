@@ -137,6 +137,11 @@ Deno.serve(async req => {
     if(control==='trust')return json(req,{ok:true,trusted_until:state.data.trusted_until});
     if (req.method === 'GET') {
       const action = url.searchParams.get('action');
+      if (action === 'whatsapp-settings') {
+        const result = await db.from('participant_group_settings').select('invite_url,enabled,revision').eq('id',1).single();
+        if (result.error || !result.data) throw new RequestError('Não foi possível carregar o grupo.',503);
+        return json(req,result.data);
+      }
       if(action==='participation-settings'){
         const result=await db.from('participation_settings').select('deadline').eq('id',1).single();
         if(result.error||!result.data)throw new RequestError('Não foi possível consultar o prazo.',503);
@@ -195,6 +200,36 @@ Deno.serve(async req => {
     if (!(req.headers.get('content-type') || '').includes('application/json')) throw new RequestError('Formato inválido.', 415);
     if (Number(req.headers.get('content-length') || '0') > 4096) throw new RequestError('Requisição muito grande.', 413);
     const body = await req.json().catch(() => null);
+    if (body?.action === 'whatsapp-settings') {
+      const raw = typeof body.link === 'string' ? body.link.trim() : '';
+      // WhatsApp sometimes appends a sharing-source query parameter. Never retain it.
+      const match = /^(https:\/\/chat\.whatsapp\.com\/[A-Za-z0-9_-]{16,64})\/?(?:\?[^\s#]*)?$/.exec(raw);
+      if (typeof body.link !== 'string' || typeof body.enabled !== 'boolean' || (!match && (raw || body.enabled))) {
+        throw new RequestError('Cole um link de grupo válido de https://chat.whatsapp.com/.');
+      }
+      const saved = await db.from('participant_group_settings')
+        .update({ invite_url: match?.[1] ?? null, enabled: body.enabled, revision: crypto.randomUUID() })
+        .eq('id',1).eq('revision',validId(body.revision)).select('invite_url,enabled,revision').maybeSingle();
+      if (saved.error) throw new RequestError('Falha ao salvar o grupo.',503);
+      if (!saved.data) throw new RequestError('Outro administrador alterou o grupo. Atualize a página.',409);
+      return json(req,saved.data);
+    }
+    if (body?.action === 'whatsapp-invite') {
+      const result = await db.rpc('issue_participant_invite',{p_id:validId(body.id)});
+      if (result.error) throw new RequestError('Não foi possível preparar o convite.',503);
+      if (!result.data) throw new RequestError('Confira se o grupo está ativo e a ficha é de participante.',409);
+      return json(req,{ ticket:result.data });
+    }
+    if (body?.action === 'whatsapp-confirm') {
+      if (typeof body.confirmed !== 'boolean') throw new RequestError('Confirmação inválida.');
+      const result = await db.from('inscritos')
+        .update({ whatsapp_confirmado_em: body.confirmed ? new Date().toISOString() : null })
+        .eq('id',validId(body.id)).eq('categoria','participante')
+        .select('whatsapp_confirmado_em,whatsapp_aberto_em').maybeSingle();
+      if (result.error) throw new RequestError('Falha ao registrar a confirmação.',503);
+      if (!result.data) throw new RequestError('Participante não encontrado.',404);
+      return json(req,result.data);
+    }
     if(body?.action==='participation-deadline'){
       const deadline=body.deadline;
       if(typeof deadline!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(deadline)||deadline<'2020-01-01'||deadline>'2100-12-31')throw new RequestError('Informe uma data válida.');
