@@ -25,3 +25,7 @@ verify_jwt = false
 # Requires a signed single-use request from the payment route.
 [functions.manual-payment]
 verify_jwt = false
+
+# Admin MFA plus separately authenticated local scheduling worker.
+[functions.scheduled-whatsapp]
+verify_jwt = false
