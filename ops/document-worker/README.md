@@ -5,7 +5,7 @@ A análise é uma triagem local, não perícia de assinaturas nem confirmação 
 ## Instalação (Docker rootless do servidor)
 
 1. Abra o painel administrativo, expanda **Conferência de documentos** e gere a chave de pareamento. A chave anterior é invalidada; a triagem permanece pausada.
-2. No PowerShell do computador conectado à rede doméstica, execute `& .\ops\document-worker\Install-ForjadosDocumentWorker.ps1` a partir da raiz desta cópia do repositório. O instalador copia somente os três arquivos operacionais, solicita a credencial em um prompt oculto no PowerShell e a transmite pela entrada padrão do SSH sem terminal interativo. Não envie a credencial por mensagem.
+2. No PowerShell do computador conectado à rede doméstica, execute `& .\ops\document-worker\Install-ForjadosDocumentWorker.ps1` a partir da raiz desta cópia do repositório. O instalador prepara os três arquivos operacionais com quebras de linha Linux (LF), copia e verifica o SHA-256 e a sintaxe Bash no servidor. Depois solicita a credencial em um prompt oculto no PowerShell e a transmite pela entrada padrão do SSH sem terminal interativo. Não envie a credencial por mensagem.
 3. No painel, clique em Atualizar. Após o contato do servidor aparecer, ative as análises. Os documentos correntes e os novos são processados, um por vez.
 4. Confirme os resultados no painel. Para menores, confira a autorização e confirme diretamente com o responsável; para comprovantes, verifique a entrada no extrato e atualize o status financeiro pelo fluxo existente. A decisão documental não muda o status do pagamento.
 
