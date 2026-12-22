@@ -12,7 +12,7 @@ const audiences = {
 } as const;
 type Audience = keyof typeof audiences;
 type Counts = { total: number; pending: number; dispatching: number; sent: number; skipped: number; uncertain: number; cancelled: number };
-type Campaign = { id: string; title: string; body: string; audience: Audience; scheduled_at: string; state: string; counts: Counts };
+type Campaign = { id: string; title: string; body: string; audience: Audience | "organization"; scheduled_at: string; state: string; counts: Counts };
 const statuses: Record<string, string> = {
   scheduled: "Agendado", running: "Em processamento", finished: "Concluído",
   cancelled: "Cancelado", expired: "Expirado", needs_review: "Revisão necessária",
@@ -119,7 +119,7 @@ export default function ScheduledMessages() {
           <div className="mb-3 flex items-center justify-between gap-3"><h3 className="font-bold">Histórico de agendamentos</h3><button type="button" className={outline} disabled={busy} onClick={load}>Atualizar</button></div>
           {campaigns.length === 0 ? <p className="text-sm text-white/60">Nenhum agendamento registrado.</p> : <div className="space-y-3">{campaigns.map(c => <article key={c.id} className="rounded-xl border border-white/10 p-4">
             <div className="flex flex-wrap items-center justify-between gap-2"><h4 className="font-bold">{c.title}</h4><span className="rounded-full bg-white/10 px-3 py-1 text-xs font-bold">{statuses[c.state] ?? c.state}</span></div>
-            <p className="mt-1 text-sm text-white/60">{timeLabel(c.scheduled_at)} · {audiences[c.audience]}</p>
+            <p className="mt-1 text-sm text-white/60">{timeLabel(c.scheduled_at)} · {c.audience === "organization" ? "Organização (WhatsApp administrativo)" : audiences[c.audience]}</p>
             <p className="my-2 whitespace-pre-wrap break-words text-sm">{c.body}</p>
             <p className="text-xs text-white/65">Total: {c.counts.total} · Enviados: {c.counts.sent} · Pendentes: {c.counts.pending + c.counts.dispatching} · Ignorados: {c.counts.skipped} · Incertos: {c.counts.uncertain} · Cancelados: {c.counts.cancelled}</p>
             {["scheduled", "running", "needs_review"].includes(c.state) && <button type="button" className={outline + " mt-3 text-red-300"} disabled={busy} onClick={() => void cancel(c)}>Cancelar agendamento</button>}
