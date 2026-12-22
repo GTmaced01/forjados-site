@@ -130,10 +130,11 @@ export function GroupSettings({
   const participants = rows.filter((item) => groupStatus(item) !== null);
   const pending = participants.filter((item) => !item.whatsapp_confirmado_em);
   return (
-    <section
-      className="mb-6 rounded-3xl border border-emerald-400/30 bg-[#121614] p-5 sm:p-6"
-      aria-label="Grupo do WhatsApp"
-    >
+    <details className="mb-6 rounded-2xl border border-[#443B2D] bg-[#151515] p-5">
+      <summary className="cursor-pointer font-bold text-[#E4BF79]">
+        Configurar link do grupo
+      </summary>
+      <div className="mt-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h2 className="text-xl font-black">Grupo do WhatsApp</h2>
         {settings && (
@@ -149,10 +150,7 @@ export function GroupSettings({
         WhatsApp. Acessar o convite não garante a entrada.
       </p>
       {settings && (
-        <details className="mt-4 rounded-2xl border border-white/15 p-4">
-          <summary className="cursor-pointer font-bold text-[#E4BF79]">
-            Configurar link do grupo
-          </summary>
+        <div className="mt-4 rounded-2xl border border-white/15 p-4">
           <label className="mt-4 block text-sm">
             Link de convite do WhatsApp
             <input
@@ -200,7 +198,7 @@ export function GroupSettings({
           >
             {busy ? "Salvando…" : "Salvar configuração"}
           </button>
-        </details>
+        </div>
       )}
       {message && (
         <p role="status" className="mt-3 text-sm text-amber-200">
@@ -248,7 +246,8 @@ export function GroupSettings({
       >
         Exportar todos sem confirmação ({pending.length})
       </button>
-    </section>
+      </div>
+    </details>
   );
 }
 
