@@ -10,7 +10,7 @@
 - Novas reservas automáticas de lembretes usam a data revisada; avisos vinculados ao evento aceitam {{data_forjados}}. Mensagens já enviadas ou agendamentos manuais não são reescritos. A deduplicação existente é preservada. Uma edição alterada não inicia envios retroativos de regras de contagem/orientação.
 
 ## Integração e implantação
-Esta pasta é uma cópia isolada do trabalho local em 7fbd03b, incluindo os arquivos de avisos documentais ainda não integrados no momento da cópia. Não usar o commit de snapshot para substituir a branch original. Aplicar apenas o diff do redesign após reconciliar as mudanças em andamento do servidor.
+A alteração foi reconciliada com a main em 0b8e8cce, que já inclui os avisos documentais. A prévia fictícia é mantida em branch separada, não deve ser mesclada. A CI permite explicitamente o estado sem a nova migração só para PRs; a smoke de produção exige a configuração real.
 
 1. Confirmar que a migração de avisos documentais 20261222144159 está consolidada (ou reconciliar a dependência).
 2. Revisar a migração 20261222170000, executar em banco de teste e testar usuários anon, admin com MFA e sessão inválida.
