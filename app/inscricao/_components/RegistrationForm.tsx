@@ -235,6 +235,7 @@ export function RegistrationForm({ categoria = "participante", deadline = null, 
                 {ehMenor && <div className="space-y-4 rounded-2xl border border-[#C79A4A] bg-[#0F0F10] p-5">
                   <h3 className="text-xl font-black text-[#C79A4A]">Autorização para menor de idade</h3>
                   <p className="text-gray-300">Baixe o modelo, preencha, assine e envie a autorização do responsável.</p>
+                    <p className="text-sm text-gray-300">A organização poderá confirmar a autorização diretamente com o responsável legal. Envie somente a autorização assinada; não anexe foto de RG, CNH ou outro documento de identidade.</p>
                   <a href="/modelo-autorizacao-menor.pdf" target="_blank" rel="noopener noreferrer" className="inline-block rounded-xl bg-[#C79A4A] px-5 py-3 font-black text-black">Baixar modelo de autorização</a>
                   {fileField("autorizacao_menor", "Autorização assinada do responsável", true)}
                 </div>}

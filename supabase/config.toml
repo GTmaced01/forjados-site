@@ -33,3 +33,7 @@ verify_jwt = false
 # Admin event-reminder configuration, verified MFA and active session.
 [functions.event-reminders]
 verify_jwt = false
+
+# Separate worker credential and verified MFA for private document review.
+[functions.document-review]
+verify_jwt = false

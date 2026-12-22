@@ -136,6 +136,10 @@ export default function PoliticaDePrivacidadePage() {
             />
 
             <p>
+              As autorizações e comprovantes enviados pelo portal poderão passar por triagem documental automatizada em servidor próprio da organização, para identificar campos necessários à conferência, como nome, recebedor, valor e data. O resultado é restrito à administração; a decisão de aceitar uma autorização ou confirmar um pagamento é humana. A triagem não realiza biometria nem autentica assinaturas manuscritas. Para menores de idade, a organização poderá verificar diretamente a autorização com o responsável legal, sem exigir cópia de documento de identidade.
+            </p>
+
+            <p>
               O tratamento dos dados poderá ocorrer com base no consentimento do
               participante, cumprimento de obrigação legal, proteção da vida,
               garantia da segurança dos participantes e legítimo interesse da

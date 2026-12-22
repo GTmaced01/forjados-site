@@ -7,6 +7,7 @@ import { selectExport, shirtCounts, exportFilename, type ExportScope, type Expor
 import { clearTrustedDevice, clearAdminSession, persistTrustedDevice, adminTrustExpiry } from "../lib/admin-auth-storage";
 import { PaymentSettings, PaymentHistory } from "./_components/ManualPayments";
 import ScheduledMessages from "./_components/ScheduledMessages";
+import DocumentReview from "./_components/DocumentReview";
 import { GroupSettings, GroupActions, type GroupFilter } from "./_components/WhatsAppGroup";
 import { groupStatus, type GroupParticipant } from "../lib/whatsapp-group";
 import SiteFooter from "../_components/SiteFooter";
@@ -1034,6 +1035,7 @@ export default function AdminPage() {
 
         <PaymentSettings />
         <ScheduledMessages />
+        <DocumentReview />
         {dadosCompletos && categoria !== "equipe" && (
           <GroupSettings rows={inscritos} request={adminRequest} filter={groupFilter} onEnabled={setGroupEnabled}
             onFilter={value => {
