@@ -20,7 +20,11 @@ const descriptions: Record<string, string> = {
   documents_pending: "Após a inscrição, somente se faltar foto ou uma autorização obrigatória identificável na ficha.",
   event_guidance: "Antes da edição de 12/03/2027, às 10h de Brasília, somente para participantes pagos.",
   event_countdown: "Antes da edição de 12/03/2027, às 10h de Brasília, somente para participantes pagos.",
+  document_alert: "Avisa o WhatsApp administrativo (final 1370) quando uma nova triagem aponta divergências ou leitura inconclusiva, enquanto a conferência humana estiver pendente. Pagador diferente, por si só, não gera alerta.",
+  document_correction: "Avisa o participante quando a organização registra uma solicitação de correção na Conferência de documentos. O texto não inclui o arquivo nem os dados lidos.",
+  document_reviewed: "Avisa o participante quando a organização conclui e atesta a conferência de um documento. Não confirma pagamento ou vaga.",
 };
+const documentRules = ["document_alert", "document_correction", "document_reviewed"];
 const field = "mt-1 block w-full rounded-xl border border-[#474747] bg-[#090909] p-3 text-white";
 const outline = "rounded-xl border border-white/20 px-4 py-2 text-sm font-bold hover:border-amber-400 disabled:opacity-50";
 const footer = "🔥 FORJADOS | Aviso da organização\nPara desativar mensagens automáticas, envie PARAR.";
@@ -51,7 +55,8 @@ function RuleEditor({ rule, onSaved, onTest }: { rule: Rule; onSaved: () => Prom
   const [feedback, setFeedback] = useState("");
   const [error, setError] = useState(false);
   const [testId, setTestId] = useState<string | null>(null);
-  const immediate = ["registration", "payment_confirmed"].includes(rule.id);
+  const immediate = ["registration", "payment_confirmed", ...documentRules].includes(rule.id);
+  const organization = rule.id === "document_alert";
   const beforeEvent = rule.id.startsWith("event_");
   const changed = body.trim() !== rule.body || offset !== rule.offset_days || enabled !== Boolean(rule.enabled_at);
   const valid = body.trim().length > 0 && body.length <= 1200 && Number.isInteger(offset) && (immediate ? offset === 0 : offset >= 1 && offset <= 30);
@@ -100,7 +105,7 @@ function RuleEditor({ rule, onSaved, onTest }: { rule: Rule; onSaved: () => Prom
           <p className="mb-2 text-xs font-bold text-emerald-400">Prévia</p>
           <p className="whitespace-pre-wrap break-words text-sm">{body.trim() + "\n\n" + footer}</p>
         </div>
-        <label className="flex items-start gap-2 text-sm font-medium"><input type="checkbox" className="mt-1 accent-amber-400" checked={enabled} disabled={busy} onChange={e => setEnabled(e.target.checked)} />Ativar envios automáticos para participantes elegíveis</label>
+      <label className="flex items-start gap-2 text-sm font-medium"><input type="checkbox" className="mt-1 accent-amber-400" checked={enabled} disabled={busy} onChange={e => setEnabled(e.target.checked)} />{organization ? "Ativar alertas para o WhatsApp administrativo (final 1370)" : "Ativar envios automáticos para participantes elegíveis"}</label>
         <div className="flex flex-wrap gap-2">
           <button type="button" className={outline} disabled={busy || !valid} onClick={() => void test()}>Testar no meu WhatsApp</button>
           <button type="button" className="rounded-xl bg-[#C79A4A] px-4 py-2 text-sm font-bold text-black disabled:opacity-40" disabled={busy || !valid || !changed} onClick={() => void save()}>Salvar regra</button>
@@ -135,10 +140,17 @@ export default function EventReminders({ onHistoryChanged }: { onHistoryChanged:
         <h3 className="font-bold text-white">Lembretes automáticos por evento</h3>
         <button type="button" className={outline} disabled={busy} onClick={() => { void load(); void onHistoryChanged(); }}>Atualizar regras</button>
       </div>
-      <p className="text-sm text-white/65">Configure e teste cada regra antes de ativar. Os envios respeitam a fila existente, a opção PARAR e a elegibilidade no instante do envio. Cada regra envia no máximo uma vez por inscrição e número, até 500 destinatários nesta edição. Não há envio retroativo; eventos vencidos há mais de 24 horas são ignorados.</p>
+      <p className="text-sm text-white/65">Configure e teste cada regra antes de ativar. Os envios respeitam a fila existente, a opção PARAR e a elegibilidade no instante do envio. Os lembretes convencionais são enviados no máximo uma vez por inscrição e número, até 500 envios por regra nesta edição. Não há envio retroativo; eventos vencidos há mais de 24 horas são ignorados.</p>
       {error && <p role="alert" className="text-sm text-red-300">{error}</p>}
       {!rules && !error && <p className="text-sm text-white/55">Carregando regras...</p>}
-      {rules && <div className="grid gap-2">{rules.map(rule => <RuleEditor key={rule.id + rule.revision} rule={rule} onSaved={load} onTest={onHistoryChanged} />)}</div>}
+      {rules && <div className="grid gap-2">{rules.filter(rule => !documentRules.includes(rule.id)).map(rule => <RuleEditor key={rule.id + rule.revision} rule={rule} onSaved={load} onTest={onHistoryChanged} />)}</div>}
+      {rules && rules.some(rule => documentRules.includes(rule.id)) && <details className="rounded-xl border border-white/15 bg-[#151515] p-4">
+        <summary className="cursor-pointer font-bold text-[#E4BF79]">Avisos da análise documental</summary>
+        <div className="mt-4 space-y-3">
+          <p className="text-sm text-white/65">As novas regras usam somente resultados e decisões dos documentos atuais. Avisos do mesmo tipo para uma inscrição são agrupados; novos eventos respeitam um intervalo de 30 minutos. Não inclua nomes, documentos, dados bancários ou informações sensíveis nas mensagens. Os testes vão exclusivamente ao WhatsApp administrativo.</p>
+          {documentRules.map(id => rules.find(rule => rule.id === id)).filter((rule): rule is Rule => Boolean(rule)).map(rule => <RuleEditor key={rule.id + rule.revision} rule={rule} onSaved={load} onTest={onHistoryChanged} />)}
+        </div>
+      </details>}
     </div>
   );
 }

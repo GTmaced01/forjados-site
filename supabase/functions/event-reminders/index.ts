@@ -1,6 +1,6 @@
 import { createClient } from 'npm:@supabase/supabase-js@2.110.2';
 const db=createClient(Deno.env.get('SUPABASE_URL')||'',Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')||'',{auth:{persistSession:false,autoRefreshToken:false}});
-const ids=['registration','payment_confirmed','payment_pending','documents_pending','event_guidance','event_countdown'];
+const ids=['registration','payment_confirmed','payment_pending','documents_pending','event_guidance','event_countdown','document_alert','document_correction','document_reviewed'];
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 function originOk(req:Request){const o=req.headers.get('origin');if(!o)return true;try{const u=new URL(o);return u.protocol==='https:'&&(u.hostname==='forjados-site-theta.vercel.app'||u.hostname==='forjados-site-medeiros-dev1.vercel.app'||/^forjados-site-[a-z0-9-]+-medeiros-dev1\.vercel\.app$/.test(u.hostname));}catch{return false;}}
 function reply(req:Request,data:unknown,status=200){const o=req.headers.get('origin');return new Response(JSON.stringify(data),{status,headers:{'Content-Type':'application/json','Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff',...(o&&originOk(req)?{'Access-Control-Allow-Origin':o,'Access-Control-Allow-Methods':'POST,OPTIONS','Access-Control-Allow-Headers':'authorization,content-type,apikey,x-client-info',Vary:'Origin'}:{})}});}
@@ -28,7 +28,7 @@ Deno.serve(async req=>{
   if(!ids.includes(b.ruleId)||!body||body.length>1200)return reply(req,{error:'Confira a regra e o texto.'},400);
   if(b.action==='save'){
     const offset=Number(b.offsetDays);
-    const immediate=['registration','payment_confirmed'].includes(b.ruleId);
+    const immediate=['registration','payment_confirmed','document_alert','document_correction','document_reviewed'].includes(b.ruleId);
     if(typeof b.revision!=='string'||!uuid.test(b.revision)||typeof b.enabled!=='boolean'||typeof b.offsetDays!=='number'||!Number.isInteger(offset)||(immediate?offset!==0:offset<1||offset>30)||b.confirmed!==true)return reply(req,{error:'Configuração inválida.'},400);
     const r=await db.rpc('forjados_event_rule_save',{p_id:b.ruleId,p_revision:b.revision,p_body:body,p_offset:offset,p_enabled:b.enabled,p_admin:who});
     if(r.error)throw Error('save');if(!r.data)return reply(req,{error:'A regra foi alterada por outra sessão. Atualize a central.'},409);
