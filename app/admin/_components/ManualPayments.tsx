@@ -36,6 +36,13 @@ export function PaymentSettings() {
         : "",
     );
   }
+  useEffect(() => {
+    let active=true;
+    supabase.from("manual_payment_settings").select("*").eq("id",1).single().then(({data,error})=>{
+      if(active){setConfig(data);setMessage(error?"Configuração indisponível. Confira a sessão.":"");}
+    });
+    return()=>{active=false;};
+  },[]);
   async function save(form: FormData) {
     if (!config) return;
     const fields = Object.fromEntries(
@@ -89,7 +96,7 @@ export function PaymentSettings() {
     setBusy(false);
     if (error || !data) {
       setMessage(
-        "Não foi possível salvar. Reabra as configurações para conferir a versão atual.",
+        "Não foi possível salvar. Atualize as configurações para conferir a versão atual.",
       );
       return;
     }
@@ -97,24 +104,18 @@ export function PaymentSettings() {
     setMessage(data.enabled ? "Central ativa." : "Central desativada.");
   }
   return (
-    <details
-      className="mb-6 rounded-2xl border border-[#443B2D] bg-[#151515] p-5"
-      onToggle={(e) => {
-        if (e.currentTarget.open) void load();
-      }}
-    >
-      <summary className="cursor-pointer font-bold text-[#E4BF79]">
-        Configurar central de pagamentos
-      </summary>
+    <section className="mb-6 rounded-2xl border border-[#35312a] bg-[#141414] p-5 sm:p-6">
+      {!config && <div className="flex items-center justify-between gap-3"><p className="text-sm text-gray-400">{message||"Carregando configurações..."}</p><button type="button" onClick={()=>void load()} className="rounded-lg border border-white/20 px-3 py-2 text-sm">Atualizar</button></div>}
       {config && (
         <form
           key={config.revision}
-          className="mt-5 grid gap-4 text-sm text-gray-300 sm:grid-cols-2"
+          className="grid gap-4 text-sm text-gray-300 sm:grid-cols-2"
           onSubmit={(e) => {
             e.preventDefault();
             void save(new FormData(e.currentTarget));
           }}
         >
+          <div className="flex flex-wrap items-center justify-between gap-3 sm:col-span-2"><h2 className="text-lg font-bold text-white">Valores por categoria</h2><button type="button" disabled={busy} onClick={()=>{if(window.confirm("Atualizar e descartar alterações não salvas?"))void load();}} className="rounded-lg border border-white/20 px-3 py-2 text-xs font-semibold">Atualizar</button><span className={"rounded-full border px-3 py-1 text-xs font-bold "+(config.enabled?"border-emerald-700 text-emerald-300":"border-gray-600 text-gray-300")}>{config.enabled?"Central ativa":"Central desativada"}</span></div>
           {(["equipe", "participante"] as const).map((k) => (
             <label key={k}>
               Valor em reais · {k}
@@ -130,6 +131,7 @@ export function PaymentSettings() {
               />
             </label>
           ))}
+          <div className="mt-4 border-t border-white/10 pt-4 sm:col-span-2"><h2 className="text-lg font-bold text-white">Dados de pagamento</h2><p className="mt-1 text-xs text-gray-400">Confira o beneficiário e os links de cobrança antes de ativar.</p></div>
           {(Object.keys(labels) as (keyof typeof labels)[]).map((k) => (
             <label key={k}>
               {labels[k]}
@@ -156,7 +158,7 @@ export function PaymentSettings() {
             Deixe o link vazio para oferecer só Pix naquela categoria. Use links
             reutilizáveis e confira o valor no provedor ao alterar os preços.
           </p>
-          <label className="flex items-center gap-3">
+          <label className="flex items-center gap-3 rounded-xl border border-white/10 bg-black/30 p-4">
             <input
               type="checkbox"
               name="enabled"
@@ -183,7 +185,7 @@ export function PaymentSettings() {
       <p role="status" className="mt-2 text-sm text-[#E4BF79]">
         {message}
       </p>
-    </details>
+    </section>
   );
 }
 type EventRow = {

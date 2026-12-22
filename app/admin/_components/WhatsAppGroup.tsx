@@ -68,12 +68,14 @@ export function GroupSettings({
   filter,
   onFilter,
   onEnabled,
+  complete,
 }: {
   rows: GroupParticipant[];
   request: RequestAdmin;
   filter: GroupFilter;
   onFilter: (value: GroupFilter) => void;
   onEnabled: (enabled: boolean) => void;
+  complete: boolean;
 }) {
   const [settings, setSettings] = useState<Settings | null>(null);
   const [link, setLink] = useState("");
@@ -130,11 +132,8 @@ export function GroupSettings({
   const participants = rows.filter((item) => groupStatus(item) !== null);
   const pending = participants.filter((item) => !item.whatsapp_confirmado_em);
   return (
-    <details className="mb-6 rounded-2xl border border-[#443B2D] bg-[#151515] p-5">
-      <summary className="cursor-pointer font-bold text-[#E4BF79]">
-        Configurar link do grupo
-      </summary>
-      <div className="mt-5">
+    <section className="rounded-2xl border border-[#35312a] bg-[#141414] p-5">
+      <div>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h2 className="text-xl font-black">Grupo do WhatsApp</h2>
         {settings && (
@@ -214,12 +213,15 @@ export function GroupSettings({
           )}
         </p>
       )}
-      <div className="my-4 grid grid-cols-2 gap-2 md:grid-cols-4">
+      <h3 className="mt-6 text-sm font-bold">Acompanhamento da entrada</h3>
+      {!complete && <p className="mt-2 text-sm text-gray-400">Aguardando lista completa de inscrições.</p>}
+      <div className="my-4 grid grid-cols-2 gap-2">
         {options.map((key) => (
           <button
             type="button"
             key={key}
             aria-pressed={filter === key}
+            disabled={!complete}
             onClick={() => onFilter(filter === key ? "todos" : key)}
             className={
               "rounded-2xl border p-3 text-left text-sm " +
@@ -230,7 +232,7 @@ export function GroupSettings({
           >
             {labels[key]}
             <strong className="mt-2 block text-2xl text-emerald-200">
-              {key === "todos"
+              {!complete ? "—" : key === "todos"
                 ? participants.length
                 : participants.filter((item) => groupStatus(item) === key)
                     .length}
@@ -240,14 +242,14 @@ export function GroupSettings({
       </div>
       <button
         type="button"
-        disabled={!pending.length}
+        disabled={!complete || !pending.length}
         className={outline}
         onClick={() => exportPending(pending)}
       >
         Exportar todos sem confirmação ({pending.length})
       </button>
       </div>
-    </details>
+    </section>
   );
 }
 

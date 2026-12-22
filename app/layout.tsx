@@ -2,6 +2,8 @@ import './globals.css';
 import './_components/site-footer.css';
 import type { Metadata } from 'next';
 import { Inter } from 'next/font/google';
+import EditionProvider from "./_components/EditionProvider";
+import { readEdition } from "./lib/edition-read";
 import { connection } from 'next/server';
 
 const inter = Inter({ subsets: ['latin'] });
@@ -54,9 +56,10 @@ export default async function RootLayout({
 }) {
   // Each HTML response receives a fresh CSP nonce from proxy.ts.
   await connection();
+  const edition=await readEdition();
   return (
     <html lang="pt-BR">
-      <body id="topo" className={inter.className}>{children}</body>
+      <body id="topo" className={inter.className}><EditionProvider initial={edition}>{children}</EditionProvider></body>
     </html>
   );
 }

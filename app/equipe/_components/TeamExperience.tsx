@@ -9,7 +9,7 @@ import { ScrollTrigger } from "gsap/ScrollTrigger";
 import TeamFooter from "../../_components/TeamFooter";
 import EditionCountdown from "../../_components/EditionCountdown";
 import { PARTICIPATION_PATH } from "../../lib/participation";
-import { EDITION_DATE_LABEL } from "../../lib/edition";
+import { useEdition } from "../../_components/EditionProvider";
 import { FAQ_GROUPS, filterFaq, FORM_STEPS, JOURNEY, TEAM_FAQ, TEAM_REGISTRATION_PATH } from "./team-content";
 import styles from "./team-page.module.css";
 
@@ -51,13 +51,14 @@ function RegistrationCTA({label="QUERO SERVIR NA EQUIPE",className=""}:{label?:s
   return <Link prefetch={false} href={TEAM_REGISTRATION_PATH} className={styles.cta+" "+className}><span>{label}</span><Icon name="arrow"/></Link>;
 }
 export default function TeamExperience(){
+  const {label:editionLabel}=useEdition();
   const root=useRef<HTMLElement>(null);
   const footerRef = useRef<HTMLDivElement>(null);
   const [footerVisible, setFooterVisible] = useState(false);
   const [menuOpen,setMenuOpen]=useState(false);
   const [faqGroup,setFaqGroup]=useState<FaqFilter>("todas");
   const [query,setQuery]=useState("");
-  const visibleFaq=filterFaq(query,faqGroup);
+  const visibleFaq=filterFaq(query,faqGroup,editionLabel);
   useEffect(() => {
     const footer = footerRef.current;
     if (!footer || !window.IntersectionObserver) return;
@@ -143,7 +144,7 @@ export default function TeamExperience(){
         <div className={styles.container}>
           <div data-team-reveal><SectionHeading number="02" kicker="Prepare-se para servir" title="Antes da forja," accent="prepare o coração." description="O serviço começa muito antes do retiro. Organize-se para viver essa missão com responsabilidade, disposição e maturidade."/></div>
           <div className={styles.preparationGrid}>
-            <article className={styles.preparationCard} data-team-reveal><span className={styles.preparationIcon}><Icon name="calendar"/></span><h3>Reserve as datas</h3><p>A primeira edição acontece em {EDITION_DATE_LABEL}. Organize seus compromissos e informe à coordenação qualquer limitação de disponibilidade.</p></article>
+            <article className={styles.preparationCard} data-team-reveal><span className={styles.preparationIcon}><Icon name="calendar"/></span><h3>Reserve as datas</h3><p>A primeira edição acontece em {editionLabel}. Organize seus compromissos e informe à coordenação qualquer limitação de disponibilidade.</p></article>
             <article className={styles.preparationCard} data-team-reveal><span className={styles.preparationIcon}><Icon name="people"/></span><h3>Esteja em unidade</h3><p>Converse com sua liderança, prepare-se em oração e mantenha seus contatos atualizados para receber as orientações da equipe.</p></article>
             <article className={styles.preparationCard} data-team-reveal><span className={styles.preparationIcon}><Icon name="shield"/></span><h3>Preserve a experiência</h3><p>As funções, os detalhes e as orientações internas do retiro são tratados pela coordenação. Não compartilhe informações reservadas nem antecipe a experiência de quem irá participar.</p></article>
           </div>

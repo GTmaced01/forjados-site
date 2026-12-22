@@ -3,6 +3,7 @@
 import SiteFooter from "./_components/SiteFooter";
 import EditionCountdown from "./_components/EditionCountdown";
 import { EDITION_DATE_LABEL } from "./lib/edition";
+import { useEdition } from "./_components/EditionProvider";
 
 import Image from "next/image";
 import Link from "next/link";
@@ -86,6 +87,7 @@ function Logo({ priority = false }: { priority?: boolean }) {
 }
 
 export default function Home() {
+  const {label:editionLabel}=useEdition();
   const root = useRef<HTMLElement>(null);
   const [menuOpen, setMenuOpen] = useState(false);
 
@@ -579,7 +581,7 @@ export default function Home() {
             </div>
             <div className="space-y-3">
               {faqItems.map((item) => (
-                <details key={item.question} className="faq-item"><summary>{item.question}</summary><p>{item.answer}</p></details>
+                <details key={item.question} className="faq-item"><summary>{item.question}</summary><p>{item.answer.replace(EDITION_DATE_LABEL,editionLabel)}</p></details>
               ))}
             </div>
           </div>

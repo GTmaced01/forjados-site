@@ -42,6 +42,8 @@ jobs:
       - name: Check registration, backups and administrative access
         run: npm test
 
+      - name: Verify edition migration in isolated PGlite
+        run: node supabase/tests/edition-settings.mjs
       - name: Build production bundle
         env:
           NEXT_PUBLIC_SUPABASE_URL: https://oxdskhrbfslrjakutoye.supabase.co
@@ -53,6 +55,8 @@ jobs:
         run: npm audit --audit-level=moderate
 
       - name: Check pages, canonical redirects and API guards
+        env:
+          ALLOW_UNCONFIGURED_EDITION: ${{ github.event_name == 'pull_request' && '1' || '0' }}
         shell: bash
         run: |
           npm start -- --port 3100 > /tmp/forjados-site.log 2>&1 &

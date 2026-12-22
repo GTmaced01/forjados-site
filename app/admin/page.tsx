@@ -5,6 +5,9 @@ import { supabase } from "../lib/supabase";
 import { loadAllAdminRows, paginateAdminRows, ADMIN_PAGE_SIZES } from "../lib/admin-pagination";
 import { selectExport, shirtCounts, exportFilename, type ExportScope, type ExportKind } from "../lib/admin-export";
 import { clearTrustedDevice, clearAdminSession, persistTrustedDevice, adminTrustExpiry } from "../lib/admin-auth-storage";
+import AdminNavigation, { type AdminArea, areaInfo } from "./_components/AdminNavigation";
+import EditionSettings from "./_components/EditionSettings";
+import { useEdition } from "../_components/EditionProvider";
 import { PaymentSettings, PaymentHistory } from "./_components/ManualPayments";
 import ScheduledMessages from "./_components/ScheduledMessages";
 import DocumentReview from "./_components/DocumentReview";
@@ -193,6 +196,10 @@ function statusPastoral(item: Inscrito) {
 }
 
 export default function AdminPage() {
+  const [area, setArea] = useState<AdminArea>("registrations");
+  const [visited, setVisited]=useState<AdminArea[]>(["registrations"]);
+  const { label: editionLabel } = useEdition();
+  function navigateArea(next: AdminArea) { setArea(next); setVisited(old=>old.includes(next)?old:[...old,next]); setMenuExportarAberto(false); setSelecionado(null); window.scrollTo({ top: 0, behavior: "instant" }); }
   const [email, setEmail] = useState("");
   const [senha, setSenha] = useState("");
   const [mensagemLogin, setMensagemLogin] = useState("");
@@ -265,6 +272,15 @@ export default function AdminPage() {
     return()=>{active=false;window.clearInterval(timer);window.removeEventListener("focus",refresh);};
   },[logado]);
 
+  useEffect(() => {
+    if (!logado) return;
+    let active = true;
+    adminRequest("?action=whatsapp-settings").then(r => r.json()).then(data => {
+      if (active) setGroupEnabled(data.enabled === true);
+    }).catch(() => { if (active) setGroupEnabled(false); });
+    return () => { active = false; };
+  }, [logado]);
+
   async function salvarPrazo(){
     if(!validParticipationDeadline(prazoEditado)){setErroPrazo("Escolha uma data válida.");return;}
     setSalvandoPrazo(true);setErroPrazo("");
@@ -335,6 +351,56 @@ export default function AdminPage() {
       setMensagemAdmin("Limpeza verificada. As exclusões que ainda precisarem de nova tentativa permanecem indicadas abaixo.");
     } catch (error) { setMensagemAdmin(error instanceof Error ? error.message : "Não foi possível concluir a limpeza."); }
     finally { setLimpandoAnexos(false); }
+  }
+
+  function limparInscritos() {
+    listRequest.current?.abort();
+    listRequest.current = null;
+    setInscritos([]);
+    setDadosCompletos(false);
+    setCarregandoInscritos(false);
+    setErroLista("");
+    setMenuExportarAberto(false);
+    setPaginacao({ key: "", page: 1 });
+  }
+
+  async function carregarInscritos() {
+    listRequest.current?.abort();
+    const controller = new AbortController();
+    listRequest.current = controller;
+    setCarregandoInscritos(true);
+    setDadosCompletos(false);
+    setInscritos([]);
+    setSelecionado(null);
+    setExclusao(null);
+    setErroLista("");
+    setMenuExportarAberto(false);
+    try {
+      const rows = await loadAllAdminRows<Inscrito>(async (cursor, size, signal) => {
+        let query = supabase.from("inscritos").select("*").order("id", { ascending: true }).limit(size);
+        if (cursor) query = query.gt("id", cursor);
+        const { data, error } = await query.abortSignal(signal);
+        if (error || !data) throw new Error("Falha na consulta.");
+        return data as Inscrito[];
+      }, controller.signal);
+      // A session expiring during a scan can make RLS return zero rows rather than an error.
+      const status = await (await adminRequest("?action=session")).json();
+      if (status.ok !== true || status.reauth_required || status.mfa_required !== false || !(Date.parse(status.expires_at) > Date.now())) throw new Error("Sessão inválida.");
+      if (listRequest.current !== controller || controller.signal.aborted) return;
+      setInscritos(rows);
+      setDadosCompletos(true);
+    } catch {
+      if (listRequest.current !== controller || controller.signal.aborted) return;
+      setInscritos([]);
+      setSelecionado(null);
+      setExclusao(null);
+      setErroLista("Não foi possível carregar todas as inscrições. Atualize o painel ou entre novamente. Nenhuma lista parcial será exportada.");
+    } finally {
+      if (listRequest.current === controller) {
+        listRequest.current = null;
+        setCarregandoInscritos(false);
+      }
+    }
   }
 
   async function verificarSessao() {
@@ -437,56 +503,6 @@ export default function AdminPage() {
     setEmail("");
     setSenha("");
     setMensagemLogin("");
-  }
-
-  function limparInscritos() {
-    listRequest.current?.abort();
-    listRequest.current = null;
-    setInscritos([]);
-    setDadosCompletos(false);
-    setCarregandoInscritos(false);
-    setErroLista("");
-    setMenuExportarAberto(false);
-    setPaginacao({ key: "", page: 1 });
-  }
-
-  async function carregarInscritos() {
-    listRequest.current?.abort();
-    const controller = new AbortController();
-    listRequest.current = controller;
-    setCarregandoInscritos(true);
-    setDadosCompletos(false);
-    setInscritos([]);
-    setSelecionado(null);
-    setExclusao(null);
-    setErroLista("");
-    setMenuExportarAberto(false);
-    try {
-      const rows = await loadAllAdminRows<Inscrito>(async (cursor, size, signal) => {
-        let query = supabase.from("inscritos").select("*").order("id", { ascending: true }).limit(size);
-        if (cursor) query = query.gt("id", cursor);
-        const { data, error } = await query.abortSignal(signal);
-        if (error || !data) throw new Error("Falha na consulta.");
-        return data as Inscrito[];
-      }, controller.signal);
-      // A session expiring during a scan can make RLS return zero rows rather than an error.
-      const status = await (await adminRequest("?action=session")).json();
-      if (status.ok !== true || status.reauth_required || status.mfa_required !== false || !(Date.parse(status.expires_at) > Date.now())) throw new Error("Sessão inválida.");
-      if (listRequest.current !== controller || controller.signal.aborted) return;
-      setInscritos(rows);
-      setDadosCompletos(true);
-    } catch {
-      if (listRequest.current !== controller || controller.signal.aborted) return;
-      setInscritos([]);
-      setSelecionado(null);
-      setExclusao(null);
-      setErroLista("Não foi possível carregar todas as inscrições. Atualize o painel ou entre novamente. Nenhuma lista parcial será exportada.");
-    } finally {
-      if (listRequest.current === controller) {
-        listRequest.current = null;
-        setCarregandoInscritos(false);
-      }
-    }
   }
 
   async function alterarStatus(id: string, novoStatus: string) {
@@ -923,39 +939,17 @@ export default function AdminPage() {
 
   return (
     <>
-    <main className="min-h-screen bg-[#070707] text-white px-4 sm:px-6 py-8 overflow-x-hidden">
-      <section className="max-w-7xl mx-auto">
-        <div className="relative overflow-visible rounded-[36px] border border-[#2A2A2A] bg-[#121212] p-6 sm:p-8 mb-8 shadow-2xl z-40">
-          <div className="absolute inset-0 bg-[radial-gradient(circle_at_top_left,rgba(199,154,74,0.16),transparent_35%)] rounded-[36px]" />
-          <div className="absolute inset-0 bg-[radial-gradient(circle_at_bottom_right,rgba(183,28,28,0.14),transparent_40%)] rounded-[36px]" />
-
-          <div className="relative z-[9999] flex flex-col lg:flex-row lg:items-center justify-between gap-8">
-            <div className="flex items-center gap-5">
-              <div className="w-20 h-20 rounded-3xl bg-black/40 border border-[#C79A4A]/40 flex items-center justify-center p-3">
-                <img
-                  src="/logo-forjados.png"
-                  alt="Logo FORJADOS"
-                  className="w-full h-full object-contain"
-                />
-              </div>
-
-              <div>
-                <span className="inline-block text-xs uppercase tracking-[0.25em] text-[#C79A4A] mb-2">
-                  Gestão de inscrições
-                </span>
-
-                <h1 className="text-4xl sm:text-5xl font-black text-white leading-tight">
-                  Painel <span className="text-[#C79A4A]">FORJADOS</span>
-                </h1>
-
-                <p className="text-gray-400 mt-2 max-w-2xl">
-                  Gerencie inscrições, saúde, anexos, comprovantes, menores de
-                  idade, aniversários, autorizações, termos e status de pagamento.
-                </p>
-              </div>
+    <main className="min-h-screen bg-[#0a0a0a] text-white">
+      <div className="mx-auto flex max-w-[1920px] flex-col lg:flex-row lg:items-start">
+        <AdminNavigation area={area} onNavigate={navigateArea} label={editionLabel}/>
+        <section className="min-w-0 flex-1 px-4 py-5 sm:px-7 lg:px-9 lg:py-8">
+          <header className="relative z-40 mb-7 flex flex-wrap items-start justify-between gap-5 border-b border-[#2e2b25] pb-6">
+            <div className="min-w-0">
+              <p className="mb-2 text-xs font-semibold text-[#bf9b5b]">Painel administrativo / {areaInfo[area].short}</p>
+              <h1 className="text-3xl font-bold tracking-tight text-white sm:text-4xl">{areaInfo[area].title}</h1>
+              <p className="mt-2 max-w-3xl text-sm leading-relaxed text-gray-400">{areaInfo[area].description}</p>
             </div>
-
-            <div className="flex flex-wrap items-start gap-3 relative z-[9999]">
+            <div className="flex flex-wrap items-start gap-2 relative">
               <button onClick={backupGeral} disabled={backupEmAndamento || excluindo}
                 className="rounded-2xl border border-[#C79A4A] bg-[#C79A4A]/10 px-5 py-3 font-black text-[#C79A4A] transition-all hover:bg-[#C79A4A]/20 disabled:opacity-50">
                 {backupEmAndamento ? "Preparando backup..." : "Backup geral"}
@@ -972,7 +966,7 @@ export default function AdminPage() {
                 {carregandoInscritos ? "Atualizando..." : "Atualizar"}
               </button>
 
-              <div className="relative">
+              {area === "registrations" && <div className="relative">
                 <button
                   onClick={() => { if(!menuExportarAberto&&categoria!=="todos")setExportScope(categoria);setMenuExportarAberto(!menuExportarAberto); }}
                   disabled={!dadosCompletos || carregandoInscritos}
@@ -1004,7 +998,7 @@ export default function AdminPage() {
                     {exportScope!=="participante"&&<div className="border-t border-[#333] pt-2"><p className="px-4 text-xs font-bold text-[#C79A4A]">Participação · equipe</p>{([["participacao_sim","Equipe confirmada"],["participacao_nao","Equipe que não participará"],["participacao_indefinido","Equipe ainda indecisa"],["participacao_sem_resposta","Equipe sem resposta"]] as const).map(([kind,label])=><MenuExportar key={kind} label={label} cor="text-[#E4BF79]" onClick={()=>exportarPorCategoria(kind)}/>)}</div>}
                   </div>
                 )}
-              </div>
+              </div>}
 
               <button
                 onClick={() => setConfirmarLogout(true)}
@@ -1014,8 +1008,7 @@ export default function AdminPage() {
                 Encerrar sessão
               </button>
             </div>
-          </div>
-        </div>
+          </header>
 
         {trustUntil > 0 && <p className="mb-4 text-sm text-green-300">Dispositivo confiável até {new Date(trustUntil).toLocaleDateString("pt-BR")}. Encerrar sessão remove a confiança.</p>}
         {(progressoBackup || mensagemAdmin) && (
@@ -1033,19 +1026,28 @@ export default function AdminPage() {
           </div>
         )}
 
-        <PaymentSettings />
-        <ScheduledMessages />
-        <DocumentReview />
-        {dadosCompletos && categoria !== "equipe" && (
-          <GroupSettings rows={inscritos} request={adminRequest} filter={groupFilter} onEnabled={setGroupEnabled}
+        {visited.includes("payments") && <div hidden={area!=="payments"}><PaymentSettings /></div>}
+        {visited.includes("messages") && <div hidden={area!=="messages"}><ScheduledMessages /></div>}
+        {area === "documents" && <DocumentReview />}
+        {visited.includes("settings") && <div hidden={area!=="settings"}><div className="grid items-start gap-5 xl:grid-cols-2">
+          <div className="min-w-0 space-y-5">
+            <EditionSettings />
+            <section className="rounded-2xl border border-[#35312a] bg-[#141414] p-5">
+              <h2 className="text-lg font-bold">Prazo da equipe</h2>
+              <p className="mb-4 mt-1 text-sm text-gray-400">Defina até quando a equipe deve confirmar participação.</p>
+              <div className="w-full max-w-sm space-y-2"><label htmlFor="prazo-confirmacao" className="text-sm font-semibold text-gray-200">Prazo de resposta {prazoConfirmacao&&"· "+formatParticipationDeadline(prazoConfirmacao)}</label><div className="flex gap-2"><input id="prazo-confirmacao" type="date" value={prazoEditado} onChange={e=>setPrazoEditado(e.target.value)} className="min-w-0 flex-1 rounded-xl border border-[#444] bg-[#090909] p-3 text-white" min="2020-01-01" max="2100-12-31"/><button type="button" onClick={salvarPrazo} disabled={salvandoPrazo||!prazoEditado||prazoEditado===prazoConfirmacao} className="rounded-xl bg-[#C79A4A] px-4 py-3 font-bold text-black disabled:opacity-40">{salvandoPrazo?"Salvando...":"Salvar prazo"}</button></div><p className="text-xs text-gray-400">Prazo informativo; respostas posteriores continuam permitidas.</p>{erroPrazo&&<p role="alert" className="text-sm text-red-300">{erroPrazo}</p>}</div>
+              <a href="/confirmacao" target="_blank" rel="noopener noreferrer" className="mt-4 inline-block text-sm font-semibold text-[#E4BF79] underline">Abrir página de confirmação</a>
+            </section>
+          </div>
+          <GroupSettings rows={inscritos} request={adminRequest} filter={groupFilter} onEnabled={setGroupEnabled} complete={dadosCompletos}
             onFilter={value => {
-              setCategoria("participante");
-              setGroupFilter(value);
-              setFiltro("todos"); setBusca(""); setFiltroParticipacao("todos");
-              setFiltroAreaEquipe(""); setFiltroSaudeEquipe("");
+              setCategoria("participante"); setGroupFilter(value);
+              setFiltro("todos"); setBusca(""); setFiltroParticipacao("todos"); setFiltroAreaEquipe(""); setFiltroSaudeEquipe("");
+              navigateArea("registrations");
             }} />
-        )}
-        <div className="grid sm:grid-cols-2 lg:grid-cols-6 gap-4 mb-8">
+        </div></div>}
+        {area === "registrations" && <>
+        <div className="grid grid-cols-2 md:grid-cols-3 2xl:grid-cols-6 gap-3 mb-6">
           <CardResumo
             titulo="Total"
             valor={inscritosCategoria.length}
@@ -1090,8 +1092,8 @@ export default function AdminPage() {
 
         {categoria!=="participante"&&<section className="mb-6 rounded-[28px] border border-[#C79A4A]/30 bg-[#121212] p-5 sm:p-6" aria-label="Confirmação de participação da equipe">
           <div className="flex flex-wrap items-start justify-between gap-5">
-            <div><h2 className="text-xl font-black text-[#E4BF79]">Confirmação de participação · equipe</h2><p className="mt-2 text-sm text-gray-400">Primeira edição · 12, 13 e 14 de março de 2027. Separada do status de pagamento.</p><a href="/confirmacao" target="_blank" rel="noopener noreferrer" className="mt-3 inline-block text-sm font-semibold text-[#C79A4A] underline">Abrir link de confirmação</a></div>
-            <div className="w-full max-w-sm space-y-2"><label htmlFor="prazo-confirmacao" className="text-sm font-semibold text-gray-200">Prazo de resposta {prazoConfirmacao&&"· "+formatParticipationDeadline(prazoConfirmacao)}</label><div className="flex gap-2"><input id="prazo-confirmacao" type="date" value={prazoEditado} onChange={e=>setPrazoEditado(e.target.value)} className="min-w-0 flex-1 rounded-xl border border-[#444] bg-[#090909] p-3 text-white" min="2020-01-01" max="2100-12-31"/><button type="button" onClick={salvarPrazo} disabled={salvandoPrazo||!prazoEditado||prazoEditado===prazoConfirmacao} className="rounded-xl bg-[#C79A4A] px-4 py-3 font-bold text-black disabled:opacity-40">{salvandoPrazo?"Salvando...":"Salvar prazo"}</button></div><p className="text-xs text-gray-400">Prazo informativo; respostas posteriores continuam permitidas.</p>{erroPrazo&&<p role="alert" className="text-sm text-red-300">{erroPrazo}</p>}</div>
+            <div><h2 className="text-xl font-black text-[#E4BF79]">Confirmação de participação · equipe</h2><p className="mt-2 text-sm text-gray-400">Próxima edição · {editionLabel}. Separada do status de pagamento.</p><a href="/confirmacao" target="_blank" rel="noopener noreferrer" className="mt-3 inline-block text-sm font-semibold text-[#C79A4A] underline">Abrir link de confirmação</a></div>
+
           </div>
           <div className="mt-5 grid grid-cols-2 gap-3 md:grid-cols-4">{PARTICIPATION_FILTERS.filter(f=>f.value!=="todos").map(f=><button type="button" key={f.value} onClick={()=>{setFiltroParticipacao(filtroParticipacao===f.value?"todos":f.value)}} aria-pressed={filtroParticipacao===f.value} className={"rounded-2xl border p-4 text-left transition-colors "+(filtroParticipacao===f.value?"border-[#C79A4A] bg-[#C79A4A]/10":"border-[#333] bg-[#090909] hover:border-[#C79A4A]/60")}><p className="text-xs font-semibold text-gray-300">{f.label}</p><p className="mt-1 text-3xl font-black text-[#E4BF79]">{equipeAtual.filter(item=>participationMatches(item.participacao_status,f.value)).length}</p></button>)}</div>
         </section>}
@@ -1115,6 +1117,7 @@ export default function AdminPage() {
               </select>
             </label>
             <p className="text-gray-500 text-sm">Os totais e as exportações respeitam a categoria selecionada.</p>
+            {groupFilter !== "todos" && <button type="button" onClick={()=>setGroupFilter("todos")} className="self-start rounded-lg border border-[#C79A4A]/40 px-3 py-2 text-sm text-[#E4BF79]">Remover filtro do grupo ×</button>}
             {categoria !== "participante" && <div className="grid gap-4 md:grid-cols-2">
               <label className="space-y-2 text-sm text-gray-300">Área de interesse da equipe
                 <select value={filtroAreaEquipe} onChange={event => setFiltroAreaEquipe(event.target.value)} className="mt-2 w-full rounded-xl border border-[#444] bg-[#090909] p-3 pr-10">
@@ -1435,7 +1438,9 @@ export default function AdminPage() {
             </nav>
           )}
         </div>
-      </section>
+        </>}
+        </section>
+      </div>
 
       {selecionado && (
         <FichaCompleta
@@ -1856,10 +1861,10 @@ function CardResumo({
   cor?: string;
 }) {
   return (
-    <div className="bg-[#121212] border border-[#2A2A2A] hover:border-[#C79A4A]/60 rounded-[28px] p-6 shadow-xl transition-all">
+    <div className="bg-[#121212] border border-[#2A2A2A] hover:border-[#C79A4A]/60 rounded-2xl p-4 transition-all">
       <p className="text-gray-400">{titulo}</p>
-      <h2 className={`text-5xl font-black mt-2 ${cor}`}>{valor}</h2>
-      <p className="text-gray-600 text-sm mt-3">{detalhe}</p>
+      <h2 className={`text-3xl font-bold mt-2 ${cor}`}>{valor}</h2>
+      <p className="text-gray-400 text-sm mt-2">{detalhe}</p>
     </div>
   );
 }

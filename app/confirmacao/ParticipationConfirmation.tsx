@@ -3,7 +3,7 @@ import Image from "next/image";
 import Link from "next/link";
 import {useState,type FormEvent} from "react";
 import TeamFooter from "../_components/TeamFooter";
-import { EDITION_DATE_LABEL } from "../lib/edition";
+import { useEdition } from "../_components/EditionProvider";
 import { formatParticipationDeadline, participationText,type ParticipationStatus } from "../lib/participation";
 import {normalizeParticipationCpf} from "../../supabase/functions/_shared/participation-security";
 
@@ -14,6 +14,7 @@ const primary="w-full rounded-xl bg-[#C79A4A] px-5 py-4 text-center text-sm font
 const secondary="w-full rounded-xl border border-[#C79A4A]/50 px-5 py-3 text-center text-sm font-semibold text-[#E4BF79] hover:bg-[#C79A4A]/10";
 const formatCpf=(value:string)=>value.replace(/\D/g,"").slice(0,11).replace(/^(\d{3})(\d)/,"$1.$2").replace(/^(\d{3})\.(\d{3})(\d)/,"$1.$2.$3").replace(/\.(\d{3})(\d)/,".$1-$2");
 export default function ParticipationConfirmation({deadline}:{deadline:string|null}){
+  const {label:editionLabel}=useEdition();
   const [cpf,setCpf]=useState("");
   const [stage,setStage]=useState<Stage>("lookup");
   const [ticket,setTicket]=useState<Ticket|null>(null);
@@ -63,7 +64,7 @@ export default function ParticipationConfirmation({deadline}:{deadline:string|nu
         <Image src="/logo-forjados.png" width={260} height={118} alt="FORJADOS" className="mx-auto mb-6 h-auto w-52" priority/>
         <p className="mb-3 text-xs font-bold tracking-[.2em] text-[#C79A4A]">FORJADOS · 1ª EDIÇÃO</p>
         <h1 className="text-3xl font-black leading-tight sm:text-4xl">Confirmação de participação</h1>
-        <p className="mt-3 text-sm text-gray-300">Equipe · {EDITION_DATE_LABEL}</p>
+        <p className="mt-3 text-sm text-gray-300">Equipe · {editionLabel}</p>
       </div>
       <section id="confirmar-presenca" className="scroll-mt-6 overflow-hidden rounded-3xl border border-[#C79A4A]/30 bg-[#181717] shadow-2xl" aria-label="Confirmação de participação">
         <div className="border-b border-[#C79A4A]/20 bg-[#221c13] px-5 py-4 sm:px-8">
