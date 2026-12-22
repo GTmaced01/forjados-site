@@ -290,29 +290,7 @@ export function GroupActions({
     }
   }
   async function invite() {
-    if (busy || !enabled) return;
-    if (!whatsappPhone(item.telefone)) {
-      setError("Confira o telefone e o DDD.");
-      return;
-    }
-    setBusy(true);
-    setError("");
-    const tab = window.open("about:blank", "_blank");
-    try {
-      if (!tab)
-        throw new Error("Permita abrir uma nova aba para enviar o convite.");
-      tab.opener = null;
-      const result = await post(request, {
-        action: "whatsapp-invite",
-        id: item.id,
-      });
-      tab.location.replace(inviteMessage(item, result.ticket));
-    } catch (e) {
-      tab?.close();
-      setError(e instanceof Error ? e.message : "Erro ao abrir o WhatsApp.");
-    } finally {
-      setBusy(false);
-    }
+    setError("Convite simulado. Nenhum WhatsApp real foi aberto.");
   }
   return (
     <div className="mt-3 grid min-w-40 gap-2 whitespace-normal text-xs">

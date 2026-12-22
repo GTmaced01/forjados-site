@@ -1,4 +1,5 @@
 "use client";
+import { demoFetch } from "../../lib/demo-fixture";
 import { useEffect, useState } from "react";
 import { useEdition } from "../../_components/EditionProvider";
 import { formatEdition, validEdition, type Edition } from "../../lib/edition";
@@ -13,7 +14,7 @@ export default function EditionSettings(){
   const [attempt,setAttempt]=useState(0);
   useEffect(()=>{
     let active=true;
-    fetch("/api/edition",{cache:"no-store",signal:AbortSignal.timeout(6000)}).then(async r=>{
+    demoFetch("/api/edition",{cache:"no-store",signal:AbortSignal.timeout(6000)}).then(async r=>{
       if(!r.ok)throw new Error("Data indisponível. Confira a implantação da configuração.");
       const {edition:row}=await r.json();
       if(!validEdition(row)||!row.revision)throw new Error("Configuração inválida.");

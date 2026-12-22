@@ -1,5 +1,6 @@
 "use client";
 
+import { demoFetch, resetDemo } from "../lib/demo-fixture";
 import { useEffect, useRef, useState } from "react";
 import { supabase } from "../lib/supabase";
 import { loadAllAdminRows, paginateAdminRows, ADMIN_PAGE_SIZES } from "../lib/admin-pagination";
@@ -31,7 +32,7 @@ async function adminRequest(query: string, init: RequestInit = {}) {
   if (error || !data.session) throw new Error("Entre novamente no painel para continuar.");
   const requestHeaders = new Headers(init.headers);
   requestHeaders.set("Authorization", `Bearer ${data.session.access_token}`);
-  const response = await fetch(`${process.env.NEXT_PUBLIC_SUPABASE_URL}/functions/v1/admin-registrations${query}`, {
+  const response = await demoFetch(`${process.env.NEXT_PUBLIC_SUPABASE_URL}/functions/v1/admin-registrations${query}`, {
     ...init,
     cache: "no-store",
     signal: AbortSignal.timeout(60000),
@@ -582,21 +583,8 @@ export default function AdminPage() {
     return `55${somenteNumeros}`;
   }
 
-  function abrirWhatsApp(item: Inscrito) {
-    const numero = telefoneParaWhatsApp(item.telefone);
-
-    if (!numero) {
-      alert("Este inscrito não possui WhatsApp cadastrado.");
-      return;
-    }
-
-    const mensagem = `Olá, ${item.nome}! Aqui é da organização do FORJADOS. Recebemos sua inscrição e estamos acompanhando as informações pelo nosso painel.`;
-
-    const link = `https://wa.me/${numero}?text=${encodeURIComponent(
-      mensagem
-    )}`;
-
-    window.open(link, "_blank", "noopener,noreferrer");
+  function abrirWhatsApp(_item: Inscrito) {
+    setMensagemAdmin("Conversa simulada: nenhum WhatsApp real foi aberto.");
   }
 
   function classeStatus(status: string) {
@@ -861,81 +849,7 @@ export default function AdminPage() {
 
   if (mfaRequired) return <><AdminMfa onVerified={confirmarMfa} onExit={sair} /><SiteFooter preservePage /></>;
 
-  if (!logado) {
-    return (
-      <>
-      <main className="min-h-screen bg-[#070707] text-white flex items-center justify-center px-6 relative overflow-hidden">
-        <div className="absolute inset-0 bg-[radial-gradient(circle_at_top,rgba(199,154,74,0.14),transparent_35%)]" />
-        <div className="absolute inset-0 bg-[radial-gradient(circle_at_bottom_right,rgba(183,28,28,0.18),transparent_40%)]" />
-
-        <form
-          onSubmit={fazerLogin}
-          className="relative z-10 w-full max-w-md bg-[#121212]/95 border border-[#2A2A2A] rounded-[32px] p-8 shadow-2xl"
-        >
-          <div className="text-center mb-8">
-            <img
-              src="/logo-forjados.png"
-              alt="Logo FORJADOS"
-              className="mx-auto w-full max-w-[220px] mb-6"
-            />
-
-            <h1 className="text-4xl font-black text-[#C79A4A] mb-2">
-              Painel Admin
-            </h1>
-
-            <p className="text-gray-400">
-              Acesso restrito à organização do FORJADOS. Você é um FORJADO?
-              Então prove.
-            </p>
-          </div>
-
-          <div className="space-y-4">
-            <input
-              type="email"
-              placeholder="E-mail"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              autoComplete="username"
-              className="w-full bg-[#0B0B0B] border border-[#2A2A2A] rounded-2xl px-5 py-4 outline-none focus:border-[#C79A4A]"
-            />
-
-            <input
-              type="password"
-              placeholder="Senha"
-              value={senha}
-              onChange={(e) => setSenha(e.target.value)}
-              autoComplete="current-password"
-              className="w-full bg-[#0B0B0B] border border-[#2A2A2A] rounded-2xl px-5 py-4 outline-none focus:border-[#C79A4A]"
-            />
-
-            {mensagemLogin && (
-              <div className="bg-[#0B0B0B] border border-[#2A2A2A] rounded-2xl p-4 text-center text-gray-300 text-sm">
-                {mensagemLogin}
-              </div>
-            )}
-
-            <button
-              disabled={carregando}
-              className="w-full bg-[#C79A4A] hover:bg-yellow-600 transition-all text-black py-4 rounded-2xl font-black disabled:opacity-60"
-            >
-              {carregando ? "ENTRANDO..." : "ENTRAR NO PAINEL"}
-            </button>
-
-            <button
-              type="button"
-              onClick={recuperarSenha}
-              disabled={carregando}
-              className="w-full text-gray-400 hover:text-[#C79A4A] transition-all text-sm font-bold disabled:opacity-60"
-            >
-              Esqueci minha senha
-            </button>
-          </div>
-        </form>
-      </main>
-      <SiteFooter preservePage />
-      </>
-    );
-  }
+  if (!logado) return <main className="grid min-h-screen place-items-center bg-[#0a0a0a] p-6 text-white"><div className="max-w-md rounded-2xl border border-amber-500/30 bg-[#141414] p-8 text-center"><h1 className="text-2xl font-bold text-amber-200">Demonstração do painel</h1><p className="my-4 text-gray-300">Não informe credenciais reais. O acesso de teste não utiliza contas do Forjados.</p><button type="button" onClick={()=>window.location.reload()} className="rounded-xl bg-amber-400 px-5 py-3 font-bold text-black">Entrar na demonstração</button></div></main>;
 
   return (
     <>
@@ -950,6 +864,8 @@ export default function AdminPage() {
               <p className="mt-2 max-w-3xl text-sm leading-relaxed text-gray-400">{areaInfo[area].description}</p>
             </div>
             <div className="flex flex-wrap items-start gap-2 relative">
+        <button type="button" onClick={resetDemo} className="rounded-xl border border-amber-500/40 px-3 py-2 text-xs text-amber-200">Restaurar dados fictícios</button>
+
               <button onClick={backupGeral} disabled={backupEmAndamento || excluindo}
                 className="rounded-2xl border border-[#C79A4A] bg-[#C79A4A]/10 px-5 py-3 font-black text-[#C79A4A] transition-all hover:bg-[#C79A4A]/20 disabled:opacity-50">
                 {backupEmAndamento ? "Preparando backup..." : "Backup geral"}

@@ -1,5 +1,6 @@
 "use client";
 
+import { demoFetch } from "../../lib/demo-fixture";
 import { useEffect, useState } from "react";
 import { useEdition } from "../../_components/EditionProvider";
 import { supabase } from "../../lib/supabase";
@@ -33,7 +34,7 @@ const footer = "🔥 FORJADOS | Aviso da organização\nPara desativar mensagens
 async function request<T>(body: object): Promise<T> {
   const { data: { session } } = await supabase.auth.getSession();
   if (!session) throw new Error("Entre novamente no painel administrativo.");
-  const response = await fetch(`${process.env.NEXT_PUBLIC_SUPABASE_URL}/functions/v1/event-reminders`, {
+  const response = await demoFetch(`${process.env.NEXT_PUBLIC_SUPABASE_URL}/functions/v1/event-reminders`, {
     method: "POST",
     headers: { Authorization: `Bearer ${session.access_token}`, "Content-Type": "application/json" },
     body: JSON.stringify(body),

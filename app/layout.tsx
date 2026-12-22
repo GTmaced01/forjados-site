@@ -59,7 +59,7 @@ export default async function RootLayout({
   const edition=await readEdition();
   return (
     <html lang="pt-BR">
-      <body id="topo" className={inter.className}><EditionProvider initial={edition}>{children}</EditionProvider></body>
+      <body id="topo" className={inter.className}><div className="bg-amber-400 px-4 py-3 text-center text-xs font-bold text-black sm:text-sm">DEMONSTRAÇÃO FICTÍCIA · Dados locais deste navegador · Nenhum pagamento, mensagem ou registro real</div><EditionProvider initial={edition}>{children}</EditionProvider></body>
     </html>
   );
 }

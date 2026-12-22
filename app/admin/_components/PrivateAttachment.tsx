@@ -1,3 +1,4 @@
+import { demoFetch } from "../../lib/demo-fixture";
 import { useEffect, useState } from "react";
 import type { ReactNode } from "react";
 import { supabase } from "../../lib/supabase";
@@ -16,7 +17,7 @@ async function getFile(value: string, signal?: AbortSignal) {
   const url = trustedFileUrl(value);
   const { data, error } = await supabase.auth.getSession();
   if (error || !data.session) throw new Error("Entre novamente no painel.");
-  const response = await fetch(url, { headers: { Authorization: "Bearer " + data.session.access_token },
+  const response = await demoFetch(url, { headers: { Authorization: "Bearer " + data.session.access_token },
     cache: "no-store", credentials: "omit", redirect: "error", signal });
   if (!response.ok) throw new Error("Não foi possível acessar o documento. Atualize sua sessão.");
   return response.blob();

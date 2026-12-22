@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 
 export function proxy(request: NextRequest) {
+  if (request.nextUrl.pathname.startsWith("/api/")) return NextResponse.json({error:"API real desativada nesta demonstração."},{status:403});
   const nonce = Buffer.from(crypto.randomUUID()).toString("base64");
   const dev = process.env.NODE_ENV === "development";
   const supabase = new URL(process.env.NEXT_PUBLIC_SUPABASE_URL || "https://oxdskhrbfslrjakutoye.supabase.co");

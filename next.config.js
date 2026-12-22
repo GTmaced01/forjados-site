@@ -1,11 +1,14 @@
 /** @type {import('next').NextConfig} */
 const canonicalHost = 'forjados-site-theta.vercel.app';
 
+if (process.env.VERCEL_ENV === 'production') throw new Error('A demonstração fictícia jamais pode ser publicada em produção.');
 const nextConfig = {
+  env: {NEXT_PUBLIC_SUPABASE_URL:'https://preview.invalid', NEXT_PUBLIC_SUPABASE_ANON_KEY:'demo-only-not-a-key', NEXT_PUBLIC_SITE_URL:'https://preview.invalid'},
   poweredByHeader: false,
   async headers() {
     return [
       { source: '/:path*', headers: [
+        { key: 'X-Robots-Tag', value: 'noindex, nofollow, noarchive' },
         { key: 'X-Content-Type-Options', value: 'nosniff' },
         { key: 'X-Frame-Options', value: 'DENY' },
         { key: 'Referrer-Policy', value: 'no-referrer' },

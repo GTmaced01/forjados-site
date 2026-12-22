@@ -1,5 +1,6 @@
 "use client";
 
+import { demoFetch } from "../../lib/demo-fixture";
 import { useEffect, useState } from "react";
 import { supabase } from "../../lib/supabase";
 import { PrivateAttachment } from "./PrivateAttachment";
@@ -23,7 +24,7 @@ const date=(v:string|null)=>v?new Date(v).toLocaleString("pt-BR",{timeZone:"Amer
 async function call<T>(body:object):Promise<T>{
   const {data:{session}}=await supabase.auth.getSession();
   if(!session)throw new Error("Entre novamente no painel administrativo.");
-  const r=await fetch(`${process.env.NEXT_PUBLIC_SUPABASE_URL}/functions/v1/document-review`,{method:"POST",
+  const r=await demoFetch(`${process.env.NEXT_PUBLIC_SUPABASE_URL}/functions/v1/document-review`,{method:"POST",
     headers:{Authorization:`Bearer ${session.access_token}`,"Content-Type":"application/json"},body:JSON.stringify(body),cache:"no-store",signal:AbortSignal.timeout(25000)});
   const data=await r.json();if(!r.ok)throw new Error(typeof data.error==="string"?data.error:"Serviço indisponível.");
   return data as T;
