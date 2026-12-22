@@ -29,3 +29,7 @@ verify_jwt = false
 # Admin MFA plus separately authenticated local scheduling worker.
 [functions.scheduled-whatsapp]
 verify_jwt = false
+
+# Admin event-reminder configuration, verified MFA and active session.
+[functions.event-reminders]
+verify_jwt = false

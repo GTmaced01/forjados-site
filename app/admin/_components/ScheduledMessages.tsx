@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { supabase } from "../../lib/supabase";
+import EventReminders from "./EventReminders";
 
 const audiences = {
   test: "Teste — WhatsApp administrativo (final 1370)",
@@ -93,15 +94,11 @@ export default function ScheduledMessages() {
     finally { setBusy(false); }
   }
   return (
-    <section className="my-4 rounded-2xl border border-white/10 bg-[#141414] p-4 md:p-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h2 className="text-lg font-bold text-amber-400">Mensagens e agendamentos</h2>
-          <p className="mt-1 text-sm text-white/60">Lembretes e avisos operacionais pelo WhatsApp do FORJADOS.</p>
-        </div>
-        <button type="button" className={outline} onClick={() => { setOpened(!opened); if (!opened) void load(); }} aria-expanded={opened}>{opened ? "Recolher" : "Abrir central"}</button>
-      </div>
+    <details className="mb-6 rounded-2xl border border-[#443B2D] bg-[#151515] p-5" onToggle={e => { const open = e.currentTarget.open; setOpened(open); if (open) void load(); }}>
+      <summary className="cursor-pointer font-bold text-[#E4BF79]">Mensagens e agendamentos</summary>
       {opened && <div className="mt-5 space-y-5">
+        <EventReminders onHistoryChanged={load} />
+        <h3 className="font-bold text-white">Novo agendamento manual</h3>
         <form onSubmit={e => { e.preventDefault(); void schedule(); }} className="space-y-4">
           <div className="grid gap-4 md:grid-cols-2">
             <label className="text-sm font-bold">Título interno<input className={field} required maxLength={100} value={title} disabled={busy} onChange={e => { setTitle(e.target.value); resetConfirmation(); }} placeholder="Ex.: Lembrete de documentação" /></label>
@@ -130,6 +127,6 @@ export default function ScheduledMessages() {
           <p className="mt-3 text-xs text-white/50">“Enviado” indica aceitação pelo WhatsApp, não leitura. Envios incertos não são repetidos automaticamente. Se o servidor ficar indisponível, a fila expira após 24 horas.</p>
         </div>
       </div>}
-    </section>
+    </details>
   );
 }
