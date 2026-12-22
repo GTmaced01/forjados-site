@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { supabase } from "../../lib/supabase";
 import { PrivateAttachment } from "./PrivateAttachment";
 
@@ -89,7 +89,6 @@ function ReviewCard({doc,refresh}:{doc:Doc;refresh:()=>Promise<void>}){
   </article>;
 }
 export default function DocumentReview(){
-  const [opened,setOpened]=useState(false);
   const [data,setData]=useState<Data|null>(null);
   const [kind,setKind]=useState<Kind|"all">("all");
   const [offset,setOffset]=useState(0);
@@ -103,6 +102,11 @@ export default function DocumentReview(){
     try{setData(await call<Data>({action:"list",offset:nextOffset,kind:nextKind}));setObservedAt(Date.now());setOffset(nextOffset);setKind(nextKind);}
     catch(e){setMessage(failure(e));setError(true);}finally{setBusy(false);}
   }
+  useEffect(()=>{
+    let active=true;
+    call<Data>({action:"list",offset:0,kind:"all"}).then(r=>{if(active){setData(r);setObservedAt(Date.now());}}).catch(e=>{if(active){setError(true);setMessage(failure(e));}});
+    return()=>{active=false;};
+  },[]);
   async function pair(){
     if(busy||!window.confirm("Gerar nova chave exclusiva do analisador? Isso desativa o processamento e invalida a chave anterior. A chave será exibida apenas uma vez."))return;
     setBusy(true);setError(false);setMessage("");setKey("");
@@ -116,12 +120,11 @@ export default function DocumentReview(){
     try{await call({action:"enable",enabled,confirmed:true});await load();}catch(e){setMessage(failure(e));setError(true);}finally{setBusy(false);}
   }
   const connected=Boolean(data?.worker.last_seen&&observedAt-Date.parse(data.worker.last_seen)<5*60000);
-  return <details className="mb-6 rounded-2xl border border-[#443B2D] bg-[#151515] p-5" onToggle={e=>{const open=e.currentTarget.open;setOpened(open);if(open)void load(0);else setKey("");}}>
-    <summary className="cursor-pointer font-bold text-[#E4BF79]">Conferência de documentos</summary>
-    {opened&&<div className="mt-5 space-y-4">
+  return <section className="mb-6 rounded-2xl border border-[#35312a] bg-[#141414] p-5">
+    <div className="space-y-4">
       <p className="text-sm text-white/65">Os anexos permanecem privados. A leitura é executada no servidor local, sem serviços externos de inteligência artificial. A decisão final é da organização. Configure os avisos de triagem e conferência em Mensagens e agendamentos → Avisos da análise documental.</p>
-      <div className="space-y-3 rounded-xl border border-white/15 p-4">
-        <h3 className="font-bold">Analisador local</h3>
+      <div className="space-y-3 rounded-xl border border-white/15 bg-[#101010] p-4">
+        <h3 className="text-lg font-bold">Analisador local</h3>
         <p className="text-sm">{!data?"Consultando...":data.worker.enabled?"Análise automática ativa":"Análise automática desativada"} · {connected?"Servidor conectado":data?.worker.paired?"Aguardando conexão":"Não pareado"}</p>
         {data?.worker.last_seen&&<p className="text-xs text-white/50">Último contato: {date(data.worker.last_seen)}</p>}
         <div className="flex flex-wrap gap-2">
@@ -130,7 +133,7 @@ export default function DocumentReview(){
           <button className={outline} type="button" disabled={busy} onClick={()=>void load()}>Atualizar</button>
         </div>
         {key&&<div className="space-y-2 rounded-xl border border-amber-400/40 p-3">
-          <p className="text-sm text-amber-200">Copie a chave e cole somente no instalador do servidor. Não envie por WhatsApp ou e-mail. Fechar este bloco oculta a chave.</p>
+          <p className="text-sm text-amber-200">Copie a chave e cole somente no instalador do servidor. Não envie por WhatsApp ou e-mail. Sair desta aba oculta a chave.</p>
           <code className="block select-all break-all text-xs">{key}</code>
           <button className={outline} type="button" onClick={()=>{void navigator.clipboard.writeText(key).then(()=>setMessage("Chave copiada.")).catch(()=>setMessage("Copie a chave manualmente."));}}>Copiar chave</button>
           <button className={outline+" ml-2"} type="button" onClick={()=>setKey("")}>Ocultar chave</button>
@@ -142,8 +145,8 @@ export default function DocumentReview(){
         <label className="text-sm">Tipo <select aria-label="Tipo de documento" className={field} value={kind} disabled={busy} onChange={e=>void load(0,e.target.value as Kind|"all")}><option value="all">Todos</option>{Object.entries(kinds).map(([k,v])=><option key={k} value={k}>{v}</option>)}</select></label>
       </div>
       {data?.documents.length===0&&<p className="text-sm text-white/60">Nenhum documento disponível para conferência.</p>}
-      <div className="space-y-3">{data?.documents.map(doc=><ReviewCard key={doc.file_token+doc.state+doc.decision+String(doc.reviewed_at)} doc={doc} refresh={()=>load()}/>)}</div>
+      <div className="grid items-start gap-4 xl:grid-cols-2">{data?.documents.map(doc=><ReviewCard key={doc.file_token+doc.state+doc.decision+String(doc.reviewed_at)} doc={doc} refresh={()=>load()}/>)}</div>
       {data&&data.total>25&&<div className="flex items-center justify-between gap-2"><button type="button" className={outline} disabled={busy||offset===0} onClick={()=>void load(Math.max(0,offset-25))}>Anterior</button><span className="text-sm">{offset+1}–{Math.min(offset+25,data.total)} de {data.total}</span><button type="button" className={outline} disabled={busy||offset+25>=data.total} onClick={()=>void load(offset+25)}>Próxima</button></div>}
-    </div>}
-  </details>;
+    </div>
+  </section>;
 }

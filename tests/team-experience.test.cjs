@@ -124,3 +124,33 @@ test('authenticated admin footer links to both forms and confirmation without re
   }
   assert.equal(footer.querySelector('a[href="#topo"]').target, '');
 });
+
+test('a corrected edition updates the countdown and FAQ from the shared configuration',()=>{
+  const {validEdition,formatEdition}=load('app/lib/edition.ts');
+  const corrected={start_date:'2027-04-09',end_date:'2027-04-11',revision:'new'};
+  assert.ok(validEdition(corrected));
+  assert.equal(validEdition({start_date:'2027-02-30',end_date:'2027-03-01'}),false);
+  assert.equal(validEdition({start_date:'2027-04-11',end_date:'2027-04-09'}),false);
+  const label=formatEdition(corrected);
+  assert.equal(label,'9, 10 e 11 de abril de 2027');
+  assert.ok(data.filterFaq('abril','organizacao',label).some(q=>q.answer.includes(label)));
+  assert.equal(getEditionCountdown(Date.parse('2027-04-09T03:00:00Z'),corrected).status,'edition');
+  assert.equal(getEditionCountdown(Date.parse('2027-04-12T03:00:00Z'),corrected).status,'past');
+  const Provider=load('app/_components/EditionProvider.tsx').default;
+  const view=render(React.createElement(Provider,{initial:corrected},React.createElement(Countdown)));
+  assert.equal(view.container.querySelector('[data-edition-countdown]').getAttribute('data-edition-start'),corrected.start_date);
+  assert.equal(view.container.querySelector('[data-edition-countdown]').getAttribute('data-edition-end'),corrected.end_date);
+  assert.ok(view.getByText(label));
+  view.unmount();
+});
+test('admin navigation exposes all five workspaces and updates selected state',()=>{
+  const Nav=load('app/admin/_components/AdminNavigation.tsx').default;
+  function Shell(){const [area,setArea]=React.useState('registrations');return React.createElement(Nav,{area,onNavigate:setArea,label:'9 a 11 de abril'});}
+  const view=render(React.createElement(Shell));
+  for(const tab of ['Pagamentos','Mensagens e agendamentos','Documentos','Grupo e edição','Inscrições']){
+    const button=view.getByRole('button',{name:tab});
+    fireEvent.click(button);
+    assert.equal(button.getAttribute('aria-current'),'page');
+    assert.equal(view.container.querySelectorAll('[aria-current=page]').length,1);
+  }
+});

@@ -19,6 +19,12 @@ if (['localhost', '127.0.0.1'].includes(base.hostname)) {
   assert.ok(ready, 'Local server did not become ready.');
 }
 
+const editionResponse=await fetch(new URL("/api/edition",base),{signal:AbortSignal.timeout(10000)});
+assert.equal(editionResponse.status,200,"Public edition configuration available");
+const {edition}=await editionResponse.json();
+assert.ok(edition?.start_date && edition?.end_date && edition.start_date<=edition.end_date);
+assert.match(editionResponse.headers.get("cache-control")||"","no-store");
+
 for (const path of pages) {
   const response = await fetch(new URL(path, base), { signal: AbortSignal.timeout(20000) });
   assert.equal(response.status, 200, path);
@@ -62,7 +68,7 @@ for (const path of pages) {
     for (const id of ['sobre', 'informacoes', 'duvidas']) assert.ok(html.includes('id="' + id + '"'));
   }
   if (path === '/' || path === '/equipe') {
-    assert.ok(html.includes('data-edition-countdown') && html.includes('2027-03-12') && html.includes('2027-03-13') && html.includes('2027-03-14'),path+': edition countdown and dates');
+    assert.ok(html.includes('data-edition-countdown') && html.includes('data-edition-start="'+edition.start_date+'"') && html.includes('data-edition-end="'+edition.end_date+'"'),path+': edition countdown and dates');
   }
   if(path === '/equipe'){
     assert.match(html, /name="robots" content="noindex, nofollow"/);

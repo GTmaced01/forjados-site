@@ -80,7 +80,7 @@ export const TEAM_FAQ:TeamFaq[]=[
   {group:"organizacao",question:"Onde posso tirar uma dúvida que não foi respondida aqui?",answer:"Entre em contato com a organização pelo e-mail oficial ou pelos canais institucionais indicados no rodapé. Informe que sua dúvida é sobre a equipe FORJADOS.",link:{href:"mailto:forjados.ofc@gmail.com",label:"Enviar e-mail à organização"}},
 ];
 export function normalizeSearch(value:string){return value.normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLocaleLowerCase("pt-BR").trim();}
-export function filterFaq(query:string,group: FaqKey|"todas"="todas"){
+export function filterFaq(query:string,group: FaqKey|"todas"="todas", dateLabel=EDITION_DATE_LABEL){
  const tokens=normalizeSearch(query).split(/\s+/).filter(Boolean);
- return TEAM_FAQ.filter(item=>(group==="todas"||item.group===group)&&tokens.every(token=>normalizeSearch(item.question+" "+item.answer).includes(token)));
+ return TEAM_FAQ.map(item=>({...item,answer:item.answer.replace(EDITION_DATE_LABEL,dateLabel)})).filter(item=>(group==="todas"||item.group===group)&&tokens.every(token=>normalizeSearch(item.question+" "+item.answer).includes(token)));
 }

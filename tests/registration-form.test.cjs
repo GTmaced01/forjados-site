@@ -412,11 +412,11 @@ test('painel configura o link, conta somente participantes e separa quem aguarda
   payload=JSON.parse(init.body);
   return {json:async()=>({enabled:true,invite_url:payload.link,revision:'new'})};
  };
- const props={request,rows,onEnabled:value=>{enabled=value},filter:'todos',onFilter:value=>{selected=value}};
+ const props={request,rows,complete:true,onEnabled:value=>{enabled=value},filter:'todos',onFilter:value=>{selected=value}};
  const view=render(React.createElement(GroupSettings,props));
  await act(async()=>{});
  assert.equal(enabled,false);
- fireEvent.click(view.getByText('Configurar link do grupo'));
+ assert.ok(view.getByRole('heading',{name:'Grupo do WhatsApp'}));
  fireEvent.change(view.getByLabelText('Link de convite do WhatsApp'),{target:{value:link}});
  fireEvent.click(view.getByRole('checkbox'));
  await act(async()=>{fireEvent.click(view.getByText('Salvar configuração'))});

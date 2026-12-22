@@ -8,7 +8,7 @@ import AddressFields from "./AddressFields";
 import SiteFooter from "../../_components/SiteFooter";
 import TeamFooter from "../../_components/TeamFooter";
 import {PARTICIPATION_OPTIONS, PARTICIPATION_PATH, formatParticipationDeadline} from "../../lib/participation";
-import {EDITION_DATE_LABEL} from "../../lib/edition";
+import { useEdition } from "../../_components/EditionProvider";
 import { isHostChurch } from "../../../supabase/functions/_shared/church";
 import { TEAM_AREAS } from "../../../supabase/functions/_shared/team";
 import { calcularIdade, prepareRegistration, SEX_OPTIONS, validateRegistration } from "../../lib/registration-validation";
@@ -57,6 +57,7 @@ function CheckboxTermo({ id, name, checked, onChange, children, required = false
   );
 }
 export function RegistrationForm({ categoria = "participante", deadline = null, payments = false }: { payments?: boolean; categoria?: "participante" | "equipe"; deadline?: string|null }) {
+  const {label:editionLabel}=useEdition();
   const [carregando, setCarregando] = useState(false);
   const [mensagem, setMensagem] = useState("");
   const [ticket, setTicket] = useState<string>();
@@ -284,7 +285,7 @@ export function RegistrationForm({ categoria = "participante", deadline = null, 
               </div>
               {categoria==="equipe"&&<section className="space-y-4 rounded-3xl border border-[#C79A4A]/60 bg-[#111111] p-5 sm:p-6" aria-labelledby={idFor("participacao-titulo")}>
                 <h2 id={idFor("participacao-titulo")} className="text-2xl font-black text-[#C79A4A]">Confirmação de participação</h2>
-                <p className="text-sm leading-relaxed text-gray-300">Primeira edição: <strong>{EDITION_DATE_LABEL}</strong>. {deadline&&<>Informe sua decisão até <strong className="text-[#E0B561]">{formatParticipationDeadline(deadline)}</strong>.</>}</p>
+                <p className="text-sm leading-relaxed text-gray-300">Primeira edição: <strong>{editionLabel}</strong>. {deadline&&<>Informe sua decisão até <strong className="text-[#E0B561]">{formatParticipationDeadline(deadline)}</strong>.</>}</p>
                 {selectField("participacao_status","Você vai participar da próxima edição do FORJADOS?",PARTICIPATION_OPTIONS)}
                 <p className="text-sm leading-relaxed text-gray-400">Se ainda não souber, selecione “Ainda não sei”. Você poderá confirmar ou alterar sua resposta depois na <Link href={PARTICIPATION_PATH} target="_blank" rel="noopener noreferrer" className="font-semibold text-[#E0B561] underline">página de confirmação de participação</Link>, usando seu CPF. A confirmação não define sua função ou escala.</p>
               </section>}

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { supabase } from "../../lib/supabase";
 import EventReminders from "./EventReminders";
 
@@ -39,7 +39,8 @@ async function request<T>(body: object): Promise<T> {
 function failure(e: unknown) { return e instanceof Error ? e.message : "Não foi possível concluir. Tente novamente."; }
 
 export default function ScheduledMessages() {
-  const [opened, setOpened] = useState(false);
+  const [section, setSection]=useState<"manual"|"automatic"|"history">("manual");
+  const [automaticVisited,setAutomaticVisited]=useState(false);
   const [campaigns, setCampaigns] = useState<Campaign[]>([]);
   const [audience, setAudience] = useState<Audience>("test");
   const [title, setTitle] = useState("");
@@ -58,6 +59,11 @@ export default function ScheduledMessages() {
     catch (e) { setError(true); setFeedback(failure(e)); }
     finally { setBusy(false); }
   }
+  useEffect(()=>{
+    let active=true;
+    request<{campaigns:Campaign[]}>({action:"list"}).then(r=>{if(active)setCampaigns(r.campaigns);}).catch(e=>{if(active){setError(true);setFeedback(failure(e));}});
+    return()=>{active=false;};
+  },[]);
   async function checkAudience() {
     setBusy(true); setFeedback(""); setError(false); setPreview(null); resetConfirmation();
     try { setPreview((await request<{count: number}>({ action: "preview", audience })).count); }
@@ -76,7 +82,7 @@ export default function ScheduledMessages() {
     try {
       await request({ action: "schedule", id, audience, title, body, scheduledAt: date.toISOString(), confirmed: true });
       setTitle(""); setBody(""); setWhen(""); setPreview(null); setAudience("test"); resetConfirmation();
-      setFeedback("Mensagem agendada com sucesso.");
+      setFeedback("Mensagem agendada com sucesso."); setSection("history");
       try { setCampaigns((await request<{campaigns: Campaign[]}>({ action: "list" })).campaigns); }
       catch { setFeedback("Mensagem agendada. Atualize o histórico para visualizar."); }
     } catch (e) { setError(true); setFeedback(failure(e) + " Confira o histórico antes de criar outro agendamento."); }
@@ -94,12 +100,14 @@ export default function ScheduledMessages() {
     finally { setBusy(false); }
   }
   return (
-    <details className="mb-6 rounded-2xl border border-[#443B2D] bg-[#151515] p-5" onToggle={e => { const open = e.currentTarget.open; setOpened(open); if (open) void load(); }}>
-      <summary className="cursor-pointer font-bold text-[#E4BF79]">Mensagens e agendamentos</summary>
-      {opened && <div className="mt-5 space-y-5">
-        <EventReminders onHistoryChanged={load} />
-        <h3 className="font-bold text-white">Novo agendamento manual</h3>
-        <form onSubmit={e => { e.preventDefault(); void schedule(); }} className="space-y-4">
+    <section className="space-y-5">
+      <nav aria-label="Áreas de mensagens" className="flex flex-wrap gap-2 rounded-xl border border-[#35312a] bg-[#141414] p-2">
+        {([["manual","Novo agendamento"],["automatic","Regras automáticas"],["history","Histórico"]] as const).map(([key,label])=><button type="button" key={key} aria-pressed={section===key} onClick={()=>{if(key==="automatic")setAutomaticVisited(true);setSection(key);}} className={"rounded-lg px-4 py-3 text-sm font-bold "+(section===key?"bg-[#C79A4A] text-black":"text-gray-300 hover:bg-white/5")}>{label}</button>)}
+      </nav>
+      {automaticVisited && <div hidden={section!=="automatic"}><EventReminders onHistoryChanged={load}/></div>}
+      <div hidden={section!=="manual"} className="rounded-2xl border border-[#35312a] bg-[#141414] p-4 sm:p-6">
+        <h3 className="text-lg font-bold text-white">Novo agendamento manual</h3>
+        <form onSubmit={e => { e.preventDefault(); void schedule(); }} className="space-y-4 rounded-2xl border border-white/10 bg-[#101010] p-4 sm:p-5">
           <div className="grid gap-4 md:grid-cols-2">
             <label className="text-sm font-bold">Título interno<input className={field} required maxLength={100} value={title} disabled={busy} onChange={e => { setTitle(e.target.value); resetConfirmation(); }} placeholder="Ex.: Lembrete de documentação" /></label>
             <label className="text-sm font-bold">Público<select className={field} value={audience} disabled={busy} onChange={e => { setAudience(e.target.value as Audience); setPreview(null); resetConfirmation(); }}>{Object.entries(audiences).map(([key, label]) => <option key={key} value={key}>{label}</option>)}</select></label>
@@ -114,8 +122,9 @@ export default function ScheduledMessages() {
           <label className="flex items-start gap-2 text-sm"><input type="checkbox" className="mt-1 accent-amber-400" checked={confirmed} disabled={busy || preview === null || preview < 1 || preview > 500} onChange={e => setConfirmed(e.target.checked)} />Confirmo o conteúdo, o público e o horário. O envio será automático quando chegar a data.</label>
           <button type="submit" disabled={busy || !confirmed || preview === null || preview < 1 || preview > 500} className="rounded-xl bg-amber-500 px-5 py-3 text-sm font-bold text-black hover:bg-amber-400 disabled:opacity-40">Agendar mensagem</button>
         </form>
+      </div>
         {feedback && <p role="status" className={`rounded-xl border p-3 text-sm ${error ? "border-red-500/40 text-red-200" : "border-emerald-500/40 text-emerald-200"}`}>{feedback}</p>}
-        <div className="border-t border-white/10 pt-4">
+        <div hidden={section!=="history"} className="rounded-2xl border border-white/10 bg-[#101010] p-4 sm:p-5">
           <div className="mb-3 flex items-center justify-between gap-3"><h3 className="font-bold">Histórico de agendamentos</h3><button type="button" className={outline} disabled={busy} onClick={load}>Atualizar</button></div>
           {campaigns.length === 0 ? <p className="text-sm text-white/60">Nenhum agendamento registrado.</p> : <div className="space-y-3">{campaigns.map(c => <article key={c.id} className="rounded-xl border border-white/10 p-4">
             <div className="flex flex-wrap items-center justify-between gap-2"><h4 className="font-bold">{c.title}</h4><span className="rounded-full bg-white/10 px-3 py-1 text-xs font-bold">{statuses[c.state] ?? c.state}</span></div>
@@ -126,7 +135,6 @@ export default function ScheduledMessages() {
           </article>)}</div>}
           <p className="mt-3 text-xs text-white/50">“Enviado” indica aceitação pelo WhatsApp, não leitura. Envios incertos não são repetidos automaticamente. Se o servidor ficar indisponível, a fila expira após 24 horas.</p>
         </div>
-      </div>}
-    </details>
+    </section>
   );
 }
