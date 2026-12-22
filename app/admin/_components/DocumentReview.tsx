@@ -42,7 +42,7 @@ function ReviewCard({doc,refresh}:{doc:Doc;refresh:()=>Promise<void>}){
       ?"Conferi o comprovante e confirmei no extrato da conta recebedora que o crédito foi efetivado."
       :"Conferi a autorização pastoral, a identificação do participante e do pastor, e a assinatura.";
   async function review(decision:"approved"|"needs_correction"){
-    if(busy||(decision==="approved"&&!attested)||!window.confirm(decision==="approved"?"Registrar conferência humana? Isso não altera o status financeiro da inscrição.":"Registrar necessidade de correção? Nenhuma mensagem será enviada automaticamente."))return;
+    if(busy||(decision==="approved"&&!attested)||!window.confirm(decision==="approved"?"Registrar conferência humana? Isso não altera o status financeiro da inscrição. Se a regra correspondente estiver ativa, poderá ser enviado um aviso pelo WhatsApp.":"Registrar necessidade de correção? Se a regra correspondente estiver ativa, o participante poderá receber um aviso de correção pelo WhatsApp."))return;
     setBusy(true);setMessage("");
     try{await call({action:"review",fileToken:doc.file_token,decision,attested:decision==="approved"&&attested,confirmed:true});setAttested(false);await refresh();}
     catch(e){setMessage(failure(e));}finally{setBusy(false);}
@@ -119,7 +119,7 @@ export default function DocumentReview(){
   return <details className="mb-6 rounded-2xl border border-[#443B2D] bg-[#151515] p-5" onToggle={e=>{const open=e.currentTarget.open;setOpened(open);if(open)void load(0);else setKey("");}}>
     <summary className="cursor-pointer font-bold text-[#E4BF79]">Conferência de documentos</summary>
     {opened&&<div className="mt-5 space-y-4">
-      <p className="text-sm text-white/65">Os anexos permanecem privados. A leitura é executada no servidor local, sem serviços externos de inteligência artificial. A decisão final é da organização.</p>
+      <p className="text-sm text-white/65">Os anexos permanecem privados. A leitura é executada no servidor local, sem serviços externos de inteligência artificial. A decisão final é da organização. Configure os avisos de triagem e conferência em Mensagens e agendamentos → Avisos da análise documental.</p>
       <div className="space-y-3 rounded-xl border border-white/15 p-4">
         <h3 className="font-bold">Analisador local</h3>
         <p className="text-sm">{!data?"Consultando...":data.worker.enabled?"Análise automática ativa":"Análise automática desativada"} · {connected?"Servidor conectado":data?.worker.paired?"Aguardando conexão":"Não pareado"}</p>
