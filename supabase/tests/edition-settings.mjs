@@ -18,7 +18,7 @@ const migrationDir="supabase/migrations/";
 for(const file of ["20261222004840_forjados_scheduled_participant_messages.sql","20261222114654_forjados_event_reminders.sql","20261222122438_forjados_private_document_review.sql","20261222123030_forjados_document_worker_lease_limit.sql"]) await db.exec(readFileSync(migrationDir+file,"utf8"));
 const finalFile=readdirSync(migrationDir).find(x=>x.endsWith("_forjados_document_whatsapp_notices.sql"));
 await db.exec(readFileSync(finalFile?migrationDir+finalFile:"supabase/document-notifications-draft.sql","utf8"));
-await db.exec(readFileSync(migrationDir+"20261222170000_forjados_edition_settings.sql","utf8"));
+await db.exec(readFileSync(migrationDir+"20261222180843_forjados_edition_settings.sql","utf8"));
 const initial=(await db.query("select start_date::text,end_date::text,revision from public.edition_settings")).rows[0];
 assert.equal(initial.start_date,"2027-03-12");
 assert.equal(initial.end_date,"2027-03-14");

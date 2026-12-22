@@ -13,7 +13,7 @@
 A alteração foi reconciliada com a main em 0b8e8cce, que já inclui os avisos documentais. A prévia fictícia é mantida em branch separada, não deve ser mesclada. A CI permite explicitamente o estado sem a nova migração só para PRs; a smoke de produção exige a configuração real.
 
 1. Confirmar que a migração de avisos documentais 20261222144159 está consolidada (ou reconciliar a dependência).
-2. Revisar a migração 20261222170000, executar em banco de teste e testar usuários anon, admin com MFA e sessão inválida.
+2. Revisar a migração 20261222180843, executar em banco de teste e testar usuários anon, admin com MFA e sessão inválida.
 3. Publicar a versão de preview do site com o banco de teste, validar o painel autenticado em desktop e celular, revisar textos personalizados e campanhas pendentes.
 4. Com aprovação, aplicar a migração antes da publicação do frontend. Confirmar que GET /api/edition responde a data atual, sem cache; conferir site, equipe, ficha, confirmação e lembretes.
 5. Rollback: retornar frontend anterior; a migração é aditiva e preserva as datas e campanhas. Para reverter funções do agendamento, restaurar versões anteriores apenas após revisão do banco. Não apagar configurações ou histórico.
