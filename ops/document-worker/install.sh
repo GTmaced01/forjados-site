@@ -10,15 +10,20 @@ if docker container inspect "$name" >/dev/null 2>&1; then
   label="$(docker inspect --format '{{index .Config.Labels "org.forjados.component"}}' "$name")"
   if [ "$label" != document-review ]; then echo "Nome de container ocupado; instalacao interrompida." >&2; exit 1; fi
 fi
+if [ -t 0 ]; then
+  echo "No painel admin, abra Conferencia de documentos > Gerar chave de pareamento."
+  IFS= read -r -s -p "Cole a chave de 64 caracteres (nao sera exibida): " token
+  echo
+else
+  IFS= read -r token || { echo "Chave nao recebida." >&2; exit 1; }
+fi
+token="${token%$'\r'}"
+if [[ ! "$token" =~ ^[a-f0-9]{64}$ ]]; then echo "Chave invalida; nenhuma alteracao na credencial." >&2; exit 1; fi
 docker build -t forjados-document-review:1 .
 umask 077
 config="$HOME/.config/forjados/document-review"
 mkdir -p "$config"
 chmod 700 "$config"
-echo "No painel admin, abra Conferencia de documentos > Gerar chave de pareamento."
-read -r -s -p "Cole a chave de 64 caracteres (nao sera exibida): " token
-echo
-if [[ ! "$token" =~ ^[a-f0-9]{64}$ ]]; then echo "Chave invalida; nenhuma alteracao na credencial." >&2; exit 1; fi
 printf '%s\n' "$token" > "$config/worker-key"
 unset token
 chmod 600 "$config/worker-key"
