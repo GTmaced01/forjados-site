@@ -25,7 +25,7 @@ assert.ok(editionResponse.status===200 || (allowUnconfigured && editionResponse.
 const {edition}=await editionResponse.json();
 if(editionResponse.ok)assert.ok(edition?.start_date && edition?.end_date && edition.start_date<=edition.end_date);
 else assert.equal(edition,null);
-assert.match(editionResponse.headers.get("cache-control")||"","no-store");
+assert.match(editionResponse.headers.get("cache-control")||"",/no-store/);
 
 for (const path of pages) {
   const response = await fetch(new URL(path, base), { signal: AbortSignal.timeout(20000) });
